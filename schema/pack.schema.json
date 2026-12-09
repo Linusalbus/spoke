@@ -19,6 +19,7 @@
           "id": { "type": "string" },
           "name": { "type": "string" },
           "hotkey": { "type": "string" },
+          "apps": { "type": "array", "items": { "type": "string" }, "description": "Bundle ids. While one of these apps is in front, the trigger opens this wheel." },
           "items": { "type": "array", "minItems": 2, "maxItems": 12, "items": { "$ref": "#/definitions/item" } }
         }
       }

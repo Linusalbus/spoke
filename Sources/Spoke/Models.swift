@@ -2,7 +2,7 @@ import Foundation
 import CryptoKit
 
 /// A pack is a folder with a `pack.json`. It holds one or more wheels.
-struct Pack: Decodable {
+struct Pack: Codable, Equatable {
     var id: String
     var name: String
     var author: String?
@@ -12,16 +12,20 @@ struct Pack: Decodable {
     var wheels: [WheelDef]
 }
 
-struct WheelDef: Decodable {
+struct WheelDef: Codable, Equatable {
     var id: String
     var name: String
     /// Optional own shortcut, e.g. "opt+space" or "cmd+shift+p".
     var hotkey: String?
+    /// Bundle identifiers of apps this wheel belongs to. While one of them is in front, the trigger opens this wheel instead of the default.
+    var apps: [String]?
     var items: [Item]
 }
 
 /// One button. Exactly one of `items` (submenu), `app`/`open`, `keys`, `shell` or `applescript` decides what it does.
-struct Item: Decodable {
+struct Item: Codable, Equatable {
+    /// Not saved. Gives list rows a stable identity while editing.
+    var uid = UUID()
     var name: String
     var subtitle: String?
     /// Candidates tried in order: "img:file.png" (relative to the pack), "sf:symbol.name", "emoji:📧", "app:/Applications/X.app".
@@ -39,6 +43,8 @@ struct Item: Decodable {
     var items: [Item]?
 
     enum CodingKeys: String, CodingKey { case name, subtitle, icon, color, tile, app, open, keys, shell, applescript, items }
+
+    init(name: String) { self.name = name; icon = [] }
 
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)

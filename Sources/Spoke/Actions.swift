@@ -106,3 +106,17 @@ enum KeyCombo {
         return true
     }
 }
+
+extension KeyCombo {
+    /// The reverse of `parse`: a key code plus modifier flags back to "cmd+shift+4".
+    static func name(code: Int, flags: NSEvent.ModifierFlags) -> String? {
+        guard let key = codes.first(where: { $0.value == code })?.key else { return nil }
+        var parts: [String] = []
+        if flags.contains(.command) { parts.append("cmd") }
+        if flags.contains(.shift) { parts.append("shift") }
+        if flags.contains(.option) { parts.append("opt") }
+        if flags.contains(.control) { parts.append("ctrl") }
+        parts.append(key)
+        return parts.joined(separator: "+")
+    }
+}

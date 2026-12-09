@@ -66,3 +66,7 @@ Then drop the folder in `~/Library/Application Support/Spoke/Packs/`, choose **P
 ## Submitting it
 
 Open a pull request that adds `packs/<id>/pack.json` (and icons you may redistribute). CI runs the validator. Say in the PR what the pack is for; a short screenshot helps.
+
+## Wheels for a certain app
+
+Add `"apps": ["com.apple.Safari"]` to a wheel and the trigger opens that wheel while Safari is in front, instead of your usual one. List several bundle ids to share a wheel between apps. You can set this in the editor under **Only in certain apps**.

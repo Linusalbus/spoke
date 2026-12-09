@@ -1,11 +1,14 @@
 import Cocoa
 import Carbon.HIToolbox
 import ServiceManagement
+import SwiftUI
 
 let repoURL = "https://github.com/Linusalbus/spoke"
 let defaultWheelKey = "proton/suite"
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    static weak var shared: AppDelegate?
+    var window: NSWindow?
     let controller = WheelController()
     let holdKey = HoldKey()
     var statusItem: NSStatusItem!
@@ -28,14 +31,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return all.first { $0.key == want } ?? all.first
     }
 
+    /// The wheel to open now: one tied to the app in front, otherwise the chosen default.
+    var wheelForNow: LoadedWheel? {
+        if let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, id != Bundle.main.bundleIdentifier,
+           let w = PackStore.shared.wheels.first(where: { $0.def.apps?.contains(id) == true }) { return w }
+        return activeWheel
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
+        AppDelegate.shared = self
+        buildMainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Spoke")
         PackStore.shared.reload()
+        if UserDefaults.standard.object(forKey: "openWindowAtLaunch") as? Bool ?? true { showWindow() }
         installCarbonHandler()
         registerAll()
         rebuildMenu()
-        holdKey.onShow = { [weak self] in if let w = self?.activeWheel { self?.controller.show(w) } }
+        holdKey.onShow = { [weak self] in if let w = self?.wheelForNow { self?.controller.show(w) } }
         holdKey.onRelease = { [weak self] in self?.controller.released() }
         scheduleUpdateChecks()
         if CommandLine.arguments.contains("--update-now") { checkForUpdates(manual: false, install: true) }
@@ -43,8 +56,94 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e); return e }
     }
 
+    // MARK: window
+
+    func showWindow() {
+        if window == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1060, height: 700),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "Spoke"
+            w.titlebarAppearsTransparent = false
+            w.contentView = NSHostingView(rootView: RootView())
+            w.setFrameAutosaveName("SpokeMain")
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            window = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func buildMainMenu() {
+        let main = NSMenu()
+        func add(_ menu: NSMenu, _ title: String, _ sel: Selector?, _ key: String = "", target: AnyObject? = nil, mods: NSEvent.ModifierFlags = .command) {
+            let it = NSMenuItem(title: title, action: sel, keyEquivalent: key)
+            it.keyEquivalentModifierMask = mods
+            if let t = target { it.target = t }
+            menu.addItem(it)
+        }
+        let appItem = NSMenuItem(); main.addItem(appItem)
+        let app = NSMenu(); appItem.submenu = app
+        add(app, "About Spoke", #selector(openRepo), target: self)
+        add(app, "Check for Updates…", #selector(manualCheck), target: self)
+        app.addItem(.separator())
+        add(app, "Settings…", #selector(openSettings), ",", target: self)
+        app.addItem(.separator())
+        add(app, "Hide Spoke", #selector(NSApplication.hide(_:)), "h")
+        add(app, "Quit Spoke", #selector(NSApplication.terminate(_:)), "q")
+
+        let fileItem = NSMenuItem(); main.addItem(fileItem)
+        let file = NSMenu(title: "File"); fileItem.submenu = file
+        add(file, "New Wheel", #selector(newWheel), "n", target: self)
+        add(file, "Install Pack…", #selector(installPack), "o", target: self)
+        add(file, "Show Packs Folder", #selector(openPacksFolder), target: self)
+        file.addItem(.separator())
+        add(file, "Close Window", #selector(NSWindow.performClose(_:)), "w")
+
+        let editItem = NSMenuItem(); main.addItem(editItem)
+        let edit = NSMenu(title: "Edit"); editItem.submenu = edit
+        add(edit, "Undo", Selector(("undo:")), "z"); add(edit, "Redo", Selector(("redo:")), "z", mods: [.command, .shift])
+        edit.addItem(.separator())
+        add(edit, "Cut", #selector(NSText.cut(_:)), "x"); add(edit, "Copy", #selector(NSText.copy(_:)), "c"); add(edit, "Paste", #selector(NSText.paste(_:)), "v"); add(edit, "Select All", #selector(NSText.selectAll(_:)), "a")
+
+        let viewItem = NSMenuItem(); main.addItem(viewItem)
+        let view = NSMenu(title: "Wheel"); viewItem.submenu = view
+        add(view, "Show Wheel", #selector(showWheel), target: self)
+
+        let winItem = NSMenuItem(); main.addItem(winItem)
+        let win = NSMenu(title: "Window"); winItem.submenu = win
+        add(win, "Spoke", #selector(openMain), "0", target: self)
+        add(win, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
+        NSApp.windowsMenu = win
+        NSApp.mainMenu = main
+    }
+
+    @objc func openMain() { showWindow() }
+    @objc func openSettings() { showWindow(); EditorBridge.go(.settings) }
+    @objc func newWheel() { showWindow(); EditorBridge.newPack() }
+
+    // called by the editor
+    func packsChanged() {
+        registerAll(); rebuildMenu()
+        NotificationCenter.default.post(name: .spokePacksChanged, object: nil)
+    }
+    func setActive(_ key: String) { UserDefaults.standard.set(key, forKey: "activeWheel"); rebuildMenu() }
+    func preview(_ key: String) {
+        guard let w = PackStore.shared.wheels.first(where: { $0.key == key }) else { return }
+        window?.miniaturize(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.controller.show(w) }
+    }
+    func updateBadge() {
+        statusItem.button?.title = Updater.shared.available != nil ? " ↑" : ""
+        rebuildMenu()
+    }
+
     func otherMouse(_ e: NSEvent) {
-        if e.type == .otherMouseDown { if !controller.visible, let w = activeWheel { controller.show(w) } }
+        if e.type == .otherMouseDown { if !controller.visible, let w = wheelForNow { controller.show(w) } }
         else { controller.released() }
     }
 
@@ -64,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 if kind == UInt32(kEventHotKeyPressed) {
                     if d.controller.visible { d.controller.hide() }
-                    else if let w = d.carbonWheels[hk.id] ?? d.activeWheel { d.controller.show(w) }
+                    else if let w = d.carbonWheels[hk.id] ?? d.wheelForNow { d.controller.show(w) }
                 } else { d.controller.released() }
             }
             return noErr
@@ -126,6 +225,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let up = NSMenuItem(title: "⬆︎ Update to Spoke \(r.version)…", action: #selector(promptUpdate), keyEquivalent: ""); up.target = self; m.addItem(up)
             m.addItem(.separator())
         }
+        let openW = NSMenuItem(title: "Open Spoke…", action: #selector(openMain), keyEquivalent: ""); openW.target = self; m.addItem(openW)
         let show = NSMenuItem(title: "Show wheel", action: #selector(showWheel), keyEquivalent: ""); show.target = self; m.addItem(show)
         m.addItem(.separator())
 
@@ -239,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
     @objc func pickTrigger(_ s: NSMenuItem) { triggerIndex = s.tag; registerAll(); rebuildMenu() }
-    @objc func reloadPacks() { PackStore.shared.reload(); registerAll(); rebuildMenu() }
+    @objc func reloadPacks() { PackStore.shared.reload(); packsChanged() }
     @objc func openPacksFolder() { try? FileManager.default.createDirectory(at: PackStore.userDir, withIntermediateDirectories: true); NSWorkspace.shared.open(PackStore.userDir) }
     @objc func openRepo() { NSWorkspace.shared.open(URL(string: repoURL)!) }
     @objc func showErrors() {
@@ -298,8 +398,14 @@ if CommandLine.arguments.contains("--check-update") {
     exit(0)
 }
 
+/// Lets menu commands reach the editor's model without owning it.
+enum EditorBridge {
+    static var go: (Page) -> Void = { _ in }
+    static var newPack: () -> Void = {}
+}
+
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
+app.setActivationPolicy(.regular)
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()

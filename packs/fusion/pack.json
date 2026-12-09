@@ -1,0 +1,24 @@
+{
+  "id": "fusion",
+  "name": "Fusion 360",
+  "author": "Spoke contributors",
+  "version": "1.0.0",
+  "description": "Modelling shortcuts that appear only while Autodesk Fusion is in front.",
+  "wheels": [
+    {
+      "id": "modeling",
+      "name": "Fusion 360",
+      "apps": ["com.autodesk.fusion360"],
+      "items": [
+        { "name": "Sketch",  "icon": ["sf:scribble.variable"], "color": "#F29F3D", "keys": "s" },
+        { "name": "Extrude", "icon": ["sf:cube.fill"], "color": "#4C8DFF", "keys": "e" },
+        { "name": "Fillet",  "icon": ["sf:circle.bottomhalf.filled"], "color": "#6D4AFF", "keys": "f" },
+        { "name": "Hole",    "icon": ["sf:circle.dashed"], "color": "#E0568A", "keys": "h" },
+        { "name": "Move",    "icon": ["sf:arrow.up.and.down.and.arrow.left.and.right"], "color": "#1EA885", "keys": "m" },
+        { "name": "Measure", "icon": ["sf:ruler.fill"], "color": "#2FBF71", "keys": "i" },
+        { "name": "Undo",    "icon": ["sf:arrow.uturn.backward"], "color": "#8B7DFF", "keys": "cmd+z" },
+        { "name": "Save",    "icon": ["sf:square.and.arrow.down.fill"], "color": "#F0642F", "keys": "cmd+s" }
+      ]
+    }
+  ]
+}
