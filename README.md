@@ -22,7 +22,9 @@ Wheels hold 2–12 buttons. A pack can bring several wheels, and a wheel can hav
 
 ## Install
 
-Needs macOS 13+ and the Xcode command line tools (`xcode-select --install`).
+**Download.** Get `Spoke-macos.zip` from the [latest release](https://github.com/Linusalbus/spoke/releases/latest), unzip it and drag **Spoke** to Applications. Needs macOS 13 or newer.
+
+**Or build it** (needs the Xcode command line tools, `xcode-select --install`):
 
 ```bash
 git clone https://github.com/Linusalbus/spoke && cd spoke
@@ -35,18 +37,39 @@ The app is not signed with a paid Apple Developer ID, so a downloaded build need
 
 **Permissions.** Holding a key needs *Accessibility* and *Input Monitoring* (System Settings → Privacy & Security). That is only used to see the one trigger key; a quick tap still types the key as normal. Until you allow it, **⌥ Space** opens the wheel. Buttons that press shortcuts use the same Accessibility permission.
 
-## Updates
+## Updating
 
-Spoke checks GitHub for a newer release about once a day. When there is one, the menu bar icon gets a small ↑ and the menu shows **Update to Spoke x.y.z…**. One click downloads the release, swaps the app and restarts it. Switch it off with **Check for updates automatically** in the menu, or check by hand with **Check for updates…**.
+Spoke updates itself from GitHub. You do not need to download anything by hand after the first install.
 
-That check is the only network request Spoke makes: one anonymous request to `api.github.com` for the latest release of this repository. Nothing about you or your packs is sent. Because Spoke is not signed with a paid Apple Developer ID, macOS may ask you to allow Accessibility and Input Monitoring again after an update.
+1. **It tells you.** About once a day Spoke checks for a newer release. When there is one, the menu bar icon gets a small ↑ and the menu shows **Update to Spoke x.y.z…**.
+2. **You click.** Choose it (or **Update now** in the dialog). Spoke downloads the release, checks that it is Spoke with an intact signature, replaces itself and restarts.
+3. **You can check yourself** any time: **Spoke → Check for Updates…**, the menu bar icon's menu, or **Settings → Updates**. Turn the daily check off with **Check automatically** in Settings.
+
+Good to know:
+
+- Spoke has to sit somewhere it may write, such as Applications. Otherwise it shows a link to the release page instead.
+- Spoke is not signed with a paid Apple Developer ID, so after an update macOS may ask you to allow **Accessibility** and **Input Monitoring** again. Remove Spoke from the list with **−** and add it again. Spoke names only the permission that is missing.
+- Versions before 0.1.1 cannot update themselves. Download the latest release once.
+- Your wheels and settings live in `~/Library/Application Support/Spoke/` and are not touched by updates.
+
+The update check is the only network request Spoke makes: one anonymous request to `api.github.com` for the latest release of this repository. Nothing about you or your packs is sent.
 
 ## Using it
 
-- **Hold the trigger** (default `§` on ISO keyboards, right `⌥` otherwise), point, release.
+- **Hold the trigger** (default `§` on ISO keyboards, right `⌥` otherwise), point, release. In **Settings** you can instead have the wheel appear *after* you let go.
 - A quick tap leaves the wheel open: click a button, press **1–9**, **Esc** or right-click to close.
 - A middle or side mouse button works too.
-- Menu bar icon → choose the **Wheel**, the **Trigger**, **install or reload packs**, launch at login.
+- Open the **Spoke window** to edit everything visually (below).
+
+## The editor
+
+- **Click a slice** to change its name, icon, colour and what it does. **Drag a slice onto another** to swap them. **Drop an image** on a slice to use it as the icon.
+- **Library** lists every shortcut, app and website by category, including all apps on your Mac sorted by their category. Click one to put it on a slot.
+- **Slots**: 2–12 per wheel. **Duplicate** a wheel to make a variation.
+- **Built-in wheels** can be edited too: Spoke saves your own copy, and **Reset to original** brings the original back.
+- **Per-app wheels**: under *Only in certain apps*, tie a wheel to an app. While that app is in front, the trigger opens that wheel instead.
+- **Look**: light or dark app, light/dark/matching wheel, an accent colour, and a custom Dock icon.
+- **Share**: **Share** saves a wheel as a `.spoke` file. Drag it into the Spoke window (or double-click it) to add it.
 
 ## Make your own pack
 
@@ -75,7 +98,7 @@ Packs are code you run on your own machine. A pack that only opens apps, URLs an
 
 ## Contributing
 
-Packs, bug fixes, translations and ideas are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Ideas on the wish list: a pack browser, icon sets, per-app wheels, Windows/Linux ports, a visual pack editor.
+Packs, bug fixes, translations and ideas are all welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Ideas on the wish list: a pack browser inside the app, icon sets, Windows/Linux ports.
 
 ## Not affiliated
 
