@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: window
 
     var whatsNewWindow: NSWindow?
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { EditorBridge.undoManager }
 
     func showWindow() {
         if window == nil {
@@ -435,6 +436,7 @@ if CommandLine.arguments.contains("--check-update") {
 
 /// Lets menu commands reach the editor's model without owning it.
 enum EditorBridge {
+    static var undoManager: UndoManager?
     static var go: (Page) -> Void = { _ in }
     static var newPack: () -> Void = {}
 }

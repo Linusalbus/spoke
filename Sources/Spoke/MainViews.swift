@@ -65,6 +65,7 @@ struct RootView: View {
             }
         }
         .onAppear {
+            EditorBridge.undoManager = model.undoManager
             EditorBridge.go = { p in model.page = p }
             EditorBridge.newPack = { model.newPack() }
         }
@@ -78,6 +79,7 @@ extension Notification.Name { static let spokePacksChanged = Notification.Name("
 struct Sidebar: View {
     @ObservedObject var model: EditorModel
     @State private var hovered: String?
+    @State private var hoverWork: DispatchWorkItem?
     private struct Row { let key: String; let pack: EditablePack; let wheel: WheelDef }
     private var rows: [Row] { model.packs.flatMap { p in p.pack.wheels.map { Row(key: p.id + "/" + $0.id, pack: p, wheel: $0) } } }
 
@@ -109,7 +111,13 @@ struct Sidebar: View {
                     .contentShape(Rectangle())
                     .tag(Page.wheel(r.key))
                     .onHover { inside in
-                        if inside { hovered = r.key } else if hovered == r.key { hovered = nil }
+                        hoverWork?.cancel()
+                        if inside {
+                            // only show the preview once the pointer has rested on the row, so sweeping past does not flash it
+                            let w = DispatchWorkItem { hovered = r.key }
+                            hoverWork = w
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: w)
+                        } else if hovered == r.key { hovered = nil }
                     }
                     .popover(isPresented: Binding(get: { hovered == r.key }, set: { if !$0, hovered == r.key { hovered = nil } }), arrowEdge: .trailing) {
                         WheelPreview(items: r.wheel.items, pack: r.pack, title: r.wheel.name, backTitle: nil, selected: .constant(nil), size: 280)

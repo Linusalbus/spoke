@@ -187,12 +187,39 @@ final class EditorModel: ObservableObject {
         AppDelegate.shared?.packsChanged()
     }
 
+    // MARK: undo (Cmd+Z / Cmd+Shift+Z)
+
+    let undoManager = UndoManager()
+    private var lastUndoAt: Date?
+    private var lastUndoPack: String?
+
+    /// Remembers the pack as it was before a change. Changes that follow each other quickly (typing in a field)
+    /// count as one step.
+    private func registerUndo(_ pi: Int) {
+        let id = packs[pi].id
+        if let t = lastUndoAt, lastUndoPack == id, Date().timeIntervalSince(t) < 0.8 { lastUndoAt = Date(); return }
+        lastUndoAt = Date(); lastUndoPack = id
+        let old = packs[pi].pack
+        undoManager.registerUndo(withTarget: self) { m in m.restore(id, old) }
+    }
+
+    private func restore(_ id: String, _ old: Pack) {
+        guard let pi = packs.firstIndex(where: { $0.id == id }) else { return }
+        let now = packs[pi].pack
+        undoManager.registerUndo(withTarget: self) { m in m.restore(id, now) }
+        packs[pi].pack = old
+        lastUndoAt = nil
+        selected = nil
+        save(pi)
+    }
+
     func mutateWheel(_ f: (inout WheelDef) -> Void) {
         guard let key = currentKey else { return }
         let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
         ensureEditable(parts[0])
         guard let pi = packs.firstIndex(where: { $0.id == parts[0] }), !packs[pi].bundled,
               let wi = packs[pi].pack.wheels.firstIndex(where: { $0.id == parts[1] }) else { return }
+        registerUndo(pi)
         f(&packs[pi].pack.wheels[wi])
         save(pi)
     }
@@ -200,6 +227,7 @@ final class EditorModel: ObservableObject {
     func mutatePack(_ id: String, _ f: (inout Pack) -> Void) {
         ensureEditable(id)
         guard let pi = packs.firstIndex(where: { $0.id == id }), !packs[pi].bundled else { return }
+        registerUndo(pi)
         f(&packs[pi].pack)
         save(pi)
     }
