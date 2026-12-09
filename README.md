@@ -5,14 +5,23 @@
 Spoke is community driven: the wheels you see are **packs** (plain folders), and the repo's `packs/` folder is where they live. Add yours with a pull request.
 
 ```
-hold §  →  wheel appears  →  point at Mail  →  release  →  Proton Mail opens
+hold §  →  wheel appears  →  point at Screenshot  →  release  →  screenshot tool opens
 ```
+
+## What is included
+
+Spoke comes with a few wheels so there is something to use on day one, and they are all just packs you can change:
+
+- **Mac essentials**: screenshot, lock screen, emoji picker, Spotlight, Settings, Activity Monitor, Notes, Terminal.
+- **Fusion 360**: modelling shortcuts that appear only while Fusion is in front (a per-app wheel).
+- **Developer**: code, terminal, GitHub and a docs submenu.
+- **Proton** (unofficial community pack): the Proton apps.
 
 ## What a button can do
 
 | Action | Example |
 |---|---|
-| Open an app, or a website if the app is not installed | `"app": ["Proton Mail"], "open": "https://mail.proton.me"` |
+| Open an app, or a website if the app is not installed | `"app": ["Spotify"], "open": "https://open.spotify.com"` |
 | Open a URL or file | `"open": "https://github.com"` |
 | Press a keyboard shortcut in the front app | `"keys": "cmd+shift+5"` |
 | Open a submenu (a wheel inside a wheel) | `"items": [ … ]` |
@@ -52,7 +61,7 @@ Good to know:
 - Versions before 0.1.1 cannot update themselves. Download the latest release once.
 - Your wheels and settings live in `~/Library/Application Support/Spoke/` and are not touched by updates.
 
-The update check is the only network request Spoke makes: one anonymous request to `api.github.com` for the latest release of this repository. Nothing about you or your packs is sent.
+The update check is one anonymous request to `api.github.com` for the latest release of this repository. Spoke also fetches the Proton logos for the Proton pack once, straight from Proton's own sites, into ~/Library/Application Support/Spoke/Downloads (they are Proton's trademarks, so they are not part of the app or the repository). Nothing about you or your packs is sent.
 
 ## Using it
 

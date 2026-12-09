@@ -5,7 +5,7 @@ import SwiftUI
 
 let repoURL = "https://github.com/Linusalbus/spoke"
 let coffeeURL = "https://buymeacoffee.com/linux3d"
-let defaultWheelKey = "proton/suite"
+let defaultWheelKey = "essentials/main"
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static weak var shared: AppDelegate?
@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         holdKey.onShow = { [weak self] in self?.triggerDown() }
         holdKey.onRelease = { [weak self] in self?.triggerUp() }
         scheduleUpdateChecks()
+        IconFetch.ensureProton()
         if ReleaseNotes.shouldShow() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.showWhatsNew() } }
         if CommandLine.arguments.contains("--update-now") { checkForUpdates(manual: false, install: true) }
         NSEvent.addGlobalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e) }

@@ -7,15 +7,13 @@ struct ReleaseNote { let icon: String; let title: String; let text: String }
 
 enum ReleaseNotes {
     static let current: [ReleaseNote] = [
+        ReleaseNote(icon: "lock.shield", title: "Permissions stay after updates", text: "Spoke is now signed with its own fixed key, so macOS keeps Accessibility and Input Monitoring when you update. You may need to allow them one last time after this update."),
+        ReleaseNote(icon: "photo.on.rectangle", title: "Logos survive updates", text: "The Proton logos are fetched once onto your Mac and kept outside the app, so they no longer disappear when Spoke updates."),
         ReleaseNote(icon: "paintpalette.fill", title: "A colour for each wheel", text: "Pick an accent colour per wheel. It colours the hovered slice and the centre ring of that wheel only."),
         ReleaseNote(icon: "contextmenu.and.cursorarrow", title: "Right-click a wheel", text: "Use as default, Rename, Duplicate, Share or Delete straight from the list. The buttons at the top of the editor are fewer and tidier."),
         ReleaseNote(icon: "arrow.uturn.backward", title: "Undo with ⌘Z", text: "Changed something by mistake? ⌘Z takes it back and ⇧⌘Z does it again. The wheel preview in the list now waits a moment before it shows, so it stops flashing."),
         ReleaseNote(icon: "gearshape", title: "Cleaner Settings and Packs", text: "Settings now opens full width with a Back button, and the Packs list lines up properly."),
         ReleaseNote(icon: "slider.horizontal.3", title: "Wheel size and opacity", text: "Make the wheel bigger, smaller or see-through. Settings → Appearance."),
-        ReleaseNote(icon: "sidebar.left", title: "A simpler wheel list", text: "One list instead of groups. The default wheel is marked DEFAULT, app wheels show their app, and hovering a wheel shows a preview."),
-        ReleaseNote(icon: "square.grid.2x2", title: "Library, swap and slots", text: "Pick any shortcut, app or website from the library, drag slices to swap them and choose 2–12 slots."),
-        ReleaseNote(icon: "paintpalette", title: "Make it yours", text: "Light or dark, an accent colour, your own icons and your own Dock icon."),
-        ReleaseNote(icon: "square.and.arrow.up", title: "Share a wheel", text: "Save a wheel as a .spoke file and drag it into Spoke on another Mac."),
     ]
     static let seenKey = "lastSeenVersion"
     static func shouldShow() -> Bool { UserDefaults.standard.string(forKey: seenKey) != Updater.currentVersion }

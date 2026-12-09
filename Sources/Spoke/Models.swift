@@ -121,7 +121,7 @@ final class PackStore {
         for (dir, bundled) in [(Self.userDir, false), (Self.bundledDir, true)] {
             guard let dir = dir,
                   let subs = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { continue }
-            for sub in subs.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            for sub in subs.sorted(by: { a, b in let ka = (a.lastPathComponent == "essentials" ? "0" : "1") + a.lastPathComponent, kb = (b.lastPathComponent == "essentials" ? "0" : "1") + b.lastPathComponent; return ka < kb }) {
                 let file = sub.appendingPathComponent("pack.json")
                 guard let data = try? Data(contentsOf: file) else { continue }
                 do {

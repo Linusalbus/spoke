@@ -60,6 +60,11 @@ func resolve(_ item: Item, index: Int, pack: LoadedPack) -> ResolvedItem {
             // stay inside the pack folder
             let url = pack.dir.appendingPathComponent(rel).standardizedFileURL
             if url.path.hasPrefix(pack.dir.standardizedFileURL.path), let i = NSImage(contentsOf: url) { image = i; defaultTile = "light" }
+            else {
+                // trademark logos are not shipped in the app: they are downloaded onto this Mac (see IconFetch) and found here
+                let alt = IconFetch.dir(for: pack.pack.id).appendingPathComponent(rel).standardizedFileURL
+                if alt.path.hasPrefix(IconFetch.dir(for: pack.pack.id).standardizedFileURL.path), let i = NSImage(contentsOf: alt) { image = i; defaultTile = "light" }
+            }
         } else if cand.hasPrefix("app:") {
             if let app = findApp(String(cand.dropFirst(4))) { image = NSWorkspace.shared.icon(forFile: app.path); defaultTile = "full" }
         }
