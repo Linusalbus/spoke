@@ -40,7 +40,7 @@ final class EditorModel: ObservableObject {
 
     var currentKey: String? { if case .wheel(let k)? = page { return k }; return nil }
     var current: (pack: EditablePack, wheel: WheelDef)? { currentKey.flatMap { wheel(for: $0) } }
-    var readOnly: Bool { current?.pack.bundled ?? true }
+    var readOnly: Bool { current == nil }
 
     // MARK: items at the current submenu depth
 
@@ -108,9 +108,38 @@ final class EditorModel: ObservableObject {
 
     // MARK: wheel and pack changes
 
+    static func bundledDir(_ id: String) -> URL? {
+        guard let u = Bundle.main.resourceURL?.appendingPathComponent("packs/\(id)"), FileManager.default.fileExists(atPath: u.appendingPathComponent("pack.json").path) else { return nil }
+        return u
+    }
+
+    /// Editing a built-in pack quietly saves your own copy under the same id. It takes the original's place until you reset it.
+    func ensureEditable(_ id: String) {
+        guard let i = packs.firstIndex(where: { $0.id == id }), packs[i].bundled else { return }
+        let dest = PackStore.userDir.appendingPathComponent(id)
+        try? FileManager.default.createDirectory(at: PackStore.userDir, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: dest)
+        try? FileManager.default.copyItem(at: packs[i].dir, to: dest)
+        packs[i].dir = dest
+        packs[i].bundled = false
+    }
+
+    func isModifiedBuiltIn(_ id: String) -> Bool {
+        guard let p = packs.first(where: { $0.id == id }), !p.bundled else { return false }
+        return Self.bundledDir(id) != nil
+    }
+
+    func resetToOriginal(_ id: String) {
+        guard isModifiedBuiltIn(id), let p = packs.first(where: { $0.id == id }) else { return }
+        try? FileManager.default.removeItem(at: p.dir)
+        PackStore.shared.reload(); reload(); path = []; selected = nil
+        AppDelegate.shared?.packsChanged()
+    }
+
     func mutateWheel(_ f: (inout WheelDef) -> Void) {
         guard let key = currentKey else { return }
         let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+        ensureEditable(parts[0])
         guard let pi = packs.firstIndex(where: { $0.id == parts[0] }), !packs[pi].bundled,
               let wi = packs[pi].pack.wheels.firstIndex(where: { $0.id == parts[1] }) else { return }
         f(&packs[pi].pack.wheels[wi])
@@ -118,6 +147,7 @@ final class EditorModel: ObservableObject {
     }
 
     func mutatePack(_ id: String, _ f: (inout Pack) -> Void) {
+        ensureEditable(id)
         guard let pi = packs.firstIndex(where: { $0.id == id }), !packs[pi].bundled else { return }
         f(&packs[pi].pack)
         save(pi)
@@ -203,7 +233,7 @@ final class EditorModel: ObservableObject {
     }
 
     func deleteCurrentWheel() {
-        guard let c = current, !c.pack.bundled else { return }
+        guard let c = current else { return }
         if c.pack.pack.wheels.count <= 1 { delete(c.pack.id); return }
         mutatePack(c.pack.id) { p in p.wheels.removeAll { $0.id == c.wheel.id } }
         reload()

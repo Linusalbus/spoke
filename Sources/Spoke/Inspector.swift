@@ -47,7 +47,6 @@ struct InspectorView: View {
     }
 
     var body: some View {
-        let ro = model.readOnly
         Form {
             Section("Button") {
                 text("Name", { item.name }, { v in set { $0.name = v } })
@@ -130,7 +129,6 @@ struct InspectorView: View {
             }
         }
         .formStyle(.grouped)
-        .disabled(ro)
         .onDisappear { stopRecording() }
     }
 
@@ -177,7 +175,9 @@ struct InspectorView: View {
     private func chooseImage() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.png, .jpeg, .image]; p.allowsMultipleSelection = false
-        guard p.runModal() == .OK, let src = p.url, let c = model.current else { return }
+        guard p.runModal() == .OK, let src = p.url, let packID = model.current?.pack.id else { return }
+        model.ensureEditable(packID)
+        guard let c = model.current else { return }
         let dir = c.pack.dir.appendingPathComponent("icons", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let dest = dir.appendingPathComponent(src.lastPathComponent)

@@ -79,7 +79,7 @@ struct EditorView: View {
                 header(c)
                 HSplitView {
                     VStack(spacing: 14) {
-                        if c.pack.bundled { banner(c) }
+                        banner(c)
                         if !model.path.isEmpty {
                             HStack { Button { model.up() } label: { Label("Back to \(parent ?? c.wheel.name)", systemImage: "chevron.left") }.buttonStyle(.borderless); Spacer() }
                         }
@@ -119,14 +119,24 @@ struct EditorView: View {
         .background(.bar)
     }
 
+    @ViewBuilder
     private func banner(_ c: (pack: EditablePack, wheel: WheelDef)) -> some View {
-        HStack {
-            Image(systemName: "lock.fill")
-            Text("Built-in packs can't be changed.").font(.callout)
-            Spacer()
-            Button("Duplicate to edit") { model.duplicate(c.pack.id) }
+        if c.pack.bundled {
+            HStack {
+                Image(systemName: "shippingbox.fill")
+                Text("Built-in wheel. Change anything and Spoke saves it as your own copy.").font(.callout)
+                Spacer()
+            }
+            .padding(10).background(Color.white.opacity(0.07)).cornerRadius(10)
+        } else if model.isModifiedBuiltIn(c.pack.id) {
+            HStack {
+                Image(systemName: "pencil.circle.fill")
+                Text("You have changed this built-in wheel.").font(.callout)
+                Spacer()
+                Button("Reset to original") { model.resetToOriginal(c.pack.id) }
+            }
+            .padding(10).background(Color.accentColor.opacity(0.18)).cornerRadius(10)
         }
-        .padding(10).background(Color.orange.opacity(0.18)).cornerRadius(10)
     }
 
     private func addApp(_ id: String) {
@@ -169,7 +179,7 @@ struct EditorView: View {
         Form {
             Section("This wheel") {
                 TextField("Name", text: Binding(get: { c.wheel.name }, set: { v in model.mutateWheel { $0.name = v } }))
-                ShortcutRow(value: Binding(get: { c.wheel.hotkey ?? "" }, set: { v in model.mutateWheel { $0.hotkey = v.isEmpty ? nil : v } }), title: "Own shortcut", disabled: c.pack.bundled)
+                ShortcutRow(value: Binding(get: { c.wheel.hotkey ?? "" }, set: { v in model.mutateWheel { $0.hotkey = v.isEmpty ? nil : v } }), title: "Own shortcut", disabled: false)
                 Text("Give a wheel its own shortcut, for example opt+space, to open it directly. Without one it opens from your trigger when it is the chosen wheel.").font(.caption).foregroundColor(.secondary)
             }
             Section("Only in certain apps") {
@@ -183,7 +193,7 @@ struct EditorView: View {
                         Text(appName(id))
                         Spacer()
                         Button { model.mutateWheel { $0.apps = ($0.apps ?? []).filter { $0 != id }; if $0.apps?.isEmpty == true { $0.apps = nil } } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).disabled(c.pack.bundled)
+                            .buttonStyle(.borderless)
                     }
                 }
                 HStack {
@@ -191,9 +201,9 @@ struct EditorView: View {
                         ForEach(runningApps(), id: \.id) { a in Button(a.name) { addApp(a.id) } }
                     }
                     Button("Choose app…") { chooseApp() }
-                }.disabled(c.pack.bundled)
+                }
             }
-            if !c.pack.bundled {
+            do {
                 Section("Pack") {
                     TextField("Pack name", text: Binding(get: { c.pack.pack.name }, set: { v in model.mutatePack(c.pack.id) { $0.name = v } }))
                     TextField("Author", text: Binding(get: { c.pack.pack.author ?? "" }, set: { v in model.mutatePack(c.pack.id) { $0.author = v.isEmpty ? nil : v } }))
