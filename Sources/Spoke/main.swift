@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         holdKey.onShow = { [weak self] in self?.triggerDown() }
         holdKey.onRelease = { [weak self] in self?.triggerUp() }
         scheduleUpdateChecks()
+        if ReleaseNotes.shouldShow() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.showWhatsNew() } }
         if CommandLine.arguments.contains("--update-now") { checkForUpdates(manual: false, install: true) }
         NSEvent.addGlobalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e) }
         NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e); return e }
@@ -83,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     // MARK: window
+
+    var whatsNewWindow: NSWindow?
 
     func showWindow() {
         if window == nil {
@@ -116,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let app = NSMenu(); appItem.submenu = app
         add(app, "About Spoke", #selector(openRepo), target: self)
         add(app, "Check for Updates…", #selector(manualCheck), target: self)
+        add(app, "What's New…", #selector(openWhatsNew), target: self)
         add(app, "Buy Me a Coffee", #selector(openCoffee), target: self)
         app.addItem(.separator())
         add(app, "Settings…", #selector(openSettings), ",", target: self)
