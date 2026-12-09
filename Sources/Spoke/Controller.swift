@@ -26,6 +26,8 @@ final class WheelController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
+        let op = UserDefaults.standard.double(forKey: "wheelOpacity")
+        panel.alphaValue = op == 0 ? 1 : CGFloat(min(max(op, 0.3), 1))
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         let v = WheelView(frame: NSRect(origin: .zero, size: screen.frame.size))
         v.title = w.def.name

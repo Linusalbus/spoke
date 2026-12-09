@@ -12,8 +12,13 @@ final class WheelView: NSView {
     var onCancel: (() -> Void)?
     var onNumber: ((Int) -> Void)?
 
-    var innerR: CGFloat { 78 }
-    var outerR: CGFloat { items.count > 10 ? 214 : 196 }
+    /// User-chosen size of the whole wheel (Settings → Appearance).
+    let k: CGFloat = {
+        let v = UserDefaults.standard.double(forKey: "wheelSize")
+        return v == 0 ? 1 : CGFloat(min(max(v, 0.6), 1.5))
+    }()
+    var innerR: CGFloat { 78 * k }
+    var outerR: CGFloat { (items.count > 10 ? 214 : 196) * k }
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -59,7 +64,7 @@ final class WheelView: NSView {
         let scale = 0.82 + 0.18 * ease
         let n = CGFloat(items.count)
         let step = 360.0 / n
-        let big: CGFloat = items.count > 10 ? 42 : 50
+        let big: CGFloat = (items.count > 10 ? 42 : 50) * k
 
         for (i, r) in items.enumerated() {
             let h = hoverAnim[i]

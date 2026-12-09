@@ -62,6 +62,9 @@ extension Notification.Name { static let spokePacksChanged = Notification.Name("
 
 struct Sidebar: View {
     @ObservedObject var model: EditorModel
+    @State private var hovered: String?
+    private struct Row { let key: String; let pack: EditablePack; let wheel: WheelDef }
+    private var rows: [Row] { model.packs.flatMap { p in p.pack.wheels.map { Row(key: p.id + "/" + $0.id, pack: p, wheel: $0) } } }
 
     var body: some View {
         List(selection: Binding(get: { model.page }, set: { model.page = $0; model.path = []; model.selected = nil })) {
@@ -75,27 +78,35 @@ struct Sidebar: View {
                 .padding(.vertical, 3).tag(Page.settings)
                 Label("Packs", systemImage: "square.grid.2x2.fill").tag(Page.packs)
             }
-            ForEach(model.packs) { p in
-                Section {
-                    ForEach(p.pack.wheels, id: \.id) { w in
-                        HStack {
-                            Label(w.name, systemImage: (w.apps?.isEmpty ?? true) ? "circle.hexagongrid.fill" : "app.badge.fill")
-                            Spacer()
-                            if let a = w.apps, let first = a.first { Image(nsImage: appIcon(first)).resizable().frame(width: 16, height: 16).help("Opens in " + a.map(appName).joined(separator: ", ")) }
-                            if AppDelegate.shared?.activeWheel?.key == p.id + "/" + w.id { Image(systemName: "checkmark.circle.fill").foregroundColor(.accentColor).help("The wheel that opens when you use the trigger") }
-                        }.tag(Page.wheel(p.id + "/" + w.id))
-                        .contextMenu {
-                            Button("Duplicate") { model.duplicateWheel(p.id + "/" + w.id) }
-                            Button("Share…") { Sharing.exportInteractive(p) }
+            Section {
+                ForEach(rows, id: \.key) { r in
+                    let active = AppDelegate.shared?.activeWheel?.key == r.key
+                    HStack(spacing: 6) {
+                        Label(r.wheel.name, systemImage: (r.wheel.apps?.isEmpty ?? true) ? "circle.hexagongrid.fill" : "app.badge.fill")
+                        Spacer()
+                        if let a = r.wheel.apps, let first = a.first { Image(nsImage: appIcon(first)).resizable().frame(width: 16, height: 16).help("Equipped in " + a.map(appName).joined(separator: ", ")) }
+                        if active {
+                            Text("DEFAULT").font(.system(size: 8, weight: .bold)).padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(Color.accentColor.opacity(0.9)).foregroundColor(.white).cornerRadius(4)
+                                .help("The wheel that opens when you use the trigger")
                         }
                     }
-                } header: {
-                    HStack(spacing: 6) {
-                        Text(p.pack.name)
-                        if p.bundled { Text("BUILT-IN").font(.system(size: 8, weight: .bold)).padding(.horizontal, 4).padding(.vertical, 1).background(Color.secondary.opacity(0.25)).cornerRadius(3) }
+                    .contentShape(Rectangle())
+                    .tag(Page.wheel(r.key))
+                    .onHover { inside in
+                        if inside { hovered = r.key } else if hovered == r.key { hovered = nil }
+                    }
+                    .popover(isPresented: Binding(get: { hovered == r.key }, set: { if !$0, hovered == r.key { hovered = nil } }), arrowEdge: .trailing) {
+                        WheelPreview(items: r.wheel.items, pack: r.pack, title: r.wheel.name, backTitle: nil, selected: .constant(nil), size: 280)
+                            .allowsHitTesting(false).padding(16)
+                    }
+                    .contextMenu {
+                        Button("Use as default wheel") { AppDelegate.shared?.setActive(r.key); model.objectWillChange.send() }
+                        Button("Duplicate") { model.duplicateWheel(r.key) }
+                        Button("Share…") { Sharing.exportInteractive(r.pack) }
                     }
                 }
-            }
+            } header: { Text("Wheels") }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
@@ -395,6 +406,8 @@ struct SettingsView: View {
     @State private var updateMessage = ""
     @AppStorage("appIcon") private var appIcon = "violet"
     @AppStorage("appAppearance") private var appAppearance = "system"
+    @AppStorage("wheelSize") private var wheelSize = 1.0
+    @AppStorage("wheelOpacity") private var wheelOpacity = 1.0
     @AppStorage("wheelTheme") private var wheelTheme = "dark"
     @AppStorage("accentHex") private var accentHex = ""
     @State private var openMode = AppDelegate.shared?.openMode ?? "hold"
@@ -433,6 +446,8 @@ struct SettingsView: View {
                 Picker("Wheel", selection: $wheelTheme) {
                     Text("Dark").tag("dark"); Text("Light").tag("light"); Text("Match the app").tag("auto")
                 }.pickerStyle(.segmented)
+                HStack { Text("Wheel size"); Slider(value: $wheelSize, in: 0.6...1.5); Text("\(Int(wheelSize * 100))%").monospacedDigit().foregroundColor(.secondary).frame(width: 48, alignment: .trailing) }
+                HStack { Text("Wheel opacity"); Slider(value: $wheelOpacity, in: 0.3...1); Text("\(Int(wheelOpacity * 100))%").monospacedDigit().foregroundColor(.secondary).frame(width: 48, alignment: .trailing) }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Accent colour")
                     HStack(spacing: 8) {
