@@ -22,3 +22,8 @@ Open an issue with your macOS version, the trigger you use, and what `~/Library/
 
 ## Conduct
 Be kind. See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Releasing (maintainers)
+1. Bump `VERSION`, commit.
+2. `Scripts/make_app.sh`, then remove `packs/proton/icons/*.png` from the built app (Proton's logos must not be redistributed) and re-sign: `codesign --force --sign - build/Spoke.app`.
+3. Zip it as **`Spoke-macos.zip`** (a fixed name, so `releases/latest/download/Spoke-macos.zip` always works) and publish a GitHub release tagged `vX.Y.Z`. The in-app updater reads the latest release and its first `.zip` asset.

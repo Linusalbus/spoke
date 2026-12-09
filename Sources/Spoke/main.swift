@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
         holdKey.onShow = { [weak self] in if let w = self?.activeWheel { self?.controller.show(w) } }
         holdKey.onRelease = { [weak self] in self?.controller.released() }
+        scheduleUpdateChecks()
+        if CommandLine.arguments.contains("--update-now") { checkForUpdates(manual: false, install: true) }
         NSEvent.addGlobalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e) }
         NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e); return e }
     }
@@ -120,6 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func rebuildMenu() {
         let m = NSMenu()
+        if let r = Updater.shared.available {
+            let up = NSMenuItem(title: "⬆︎ Update to Spoke \(r.version)…", action: #selector(promptUpdate), keyEquivalent: ""); up.target = self; m.addItem(up)
+            m.addItem(.separator())
+        }
         let show = NSMenuItem(title: "Show wheel", action: #selector(showWheel), keyEquivalent: ""); show.target = self; m.addItem(show)
         m.addItem(.separator())
 
@@ -152,9 +158,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let login = NSMenuItem(title: "Launch at login", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self; login.state = SMAppService.mainApp.status == .enabled ? .on : .off; m.addItem(login)
         m.addItem(.separator())
+        let chk = NSMenuItem(title: "Check for updates…", action: #selector(manualCheck), keyEquivalent: ""); chk.target = self; m.addItem(chk)
+        let auto = NSMenuItem(title: "Check for updates automatically", action: #selector(toggleAutoUpdate), keyEquivalent: "")
+        auto.target = self; auto.state = Updater.shared.autoCheck ? .on : .off; m.addItem(auto)
+        m.addItem(.separator())
+        let ver = NSMenuItem(title: "Spoke \(Updater.currentVersion)", action: nil, keyEquivalent: ""); ver.isEnabled = false; m.addItem(ver)
         let about = NSMenuItem(title: "Spoke on GitHub", action: #selector(openRepo), keyEquivalent: ""); about.target = self; m.addItem(about)
         m.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = m
+    }
+
+    // MARK: updates
+
+    func scheduleUpdateChecks() {
+        // look once shortly after launch, then about once a day while running
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.autoCheckIfDue() }
+        Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.autoCheckIfDue() }
+    }
+
+    func autoCheckIfDue() {
+        guard Updater.shared.autoCheck else { return }
+        let last = UserDefaults.standard.object(forKey: "lastUpdateCheck") as? Date ?? .distantPast
+        if Date().timeIntervalSince(last) > 22 * 3600 { checkForUpdates(manual: false, install: false) }
+    }
+
+    func checkForUpdates(manual: Bool, install: Bool) {
+        Updater.shared.check { [weak self] rel, err in
+            guard let self = self else { return }
+            self.statusItem.button?.title = Updater.shared.available != nil ? " ↑" : ""
+            self.rebuildMenu()
+            if install, let r = Updater.shared.available { self.startInstall(r); return }
+            guard manual else { return }
+            if let r = Updater.shared.available { self.promptUpdate(); _ = r }
+            else {
+                NSApp.activate(ignoringOtherApps: true)
+                let a = NSAlert()
+                a.messageText = err == nil ? "Spoke is up to date" : "Could not check for updates"
+                a.informativeText = err ?? "You have version \(Updater.currentVersion)."
+                a.runModal()
+            }
+        }
+    }
+
+    @objc func manualCheck() { checkForUpdates(manual: true, install: false) }
+    @objc func toggleAutoUpdate() { Updater.shared.autoCheck.toggle(); rebuildMenu() }
+
+    @objc func promptUpdate() {
+        guard let r = Updater.shared.available else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Spoke \(r.version) is available"
+        let notes = r.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        a.informativeText = "You have \(Updater.currentVersion).\n\n" + String(notes.prefix(600)) +
+            "\n\nSpoke will restart. Because the app is not signed with a paid Apple Developer ID, macOS may ask you to allow Accessibility and Input Monitoring again after an update."
+        a.addButton(withTitle: "Update now")
+        a.addButton(withTitle: "Release notes")
+        a.addButton(withTitle: "Later")
+        switch a.runModal() {
+        case .alertFirstButtonReturn: startInstall(r)
+        case .alertSecondButtonReturn: NSWorkspace.shared.open(r.page)
+        default: break
+        }
+    }
+
+    func startInstall(_ r: Updater.Release) {
+        statusItem.button?.title = " …"
+        Updater.shared.install(r) { [weak self] msg in
+            self?.statusItem.button?.title = " ↑"
+            NSApp.activate(ignoringOtherApps: true)
+            let a = NSAlert(); a.alertStyle = .warning; a.messageText = "Update failed"; a.informativeText = msg
+            a.addButton(withTitle: "Open release page"); a.addButton(withTitle: "OK")
+            if a.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(r.page) }
+        }
     }
 
     @objc func showWheel() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if let w = self.activeWheel { self.controller.show(w) } } }
@@ -210,6 +285,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let a = NSAlert(); a.alertStyle = .warning; a.messageText = "Could not install the pack"; a.informativeText = "\(error)"; a.runModal()
         }
     }
+}
+
+// Headless helpers:  Spoke --check-update   |   Spoke --update-now
+if CommandLine.arguments.contains("--check-update") {
+    let sem = DispatchSemaphore(value: 0)
+    Updater.shared.check { rel, err in
+        print("current \(Updater.currentVersion) latest \(rel?.version ?? "?") newer \(Updater.shared.available != nil) \(err ?? "")")
+        sem.signal()
+    }
+    while sem.wait(timeout: .now() + 0.05) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    exit(0)
 }
 
 let app = NSApplication.shared

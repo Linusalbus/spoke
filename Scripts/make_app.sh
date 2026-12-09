@@ -17,11 +17,12 @@ cat > "$APP/Contents/Info.plist" <<'PL'
 <key>CFBundleExecutable</key><string>Spoke</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>VERSION_PLACEHOLDER</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PL
+sed -i '' "s/VERSION_PLACEHOLDER/$(cat VERSION)/" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP"
 echo "Built $APP"
 if [ "$1" = "--install" ]; then

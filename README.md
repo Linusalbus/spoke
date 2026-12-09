@@ -35,6 +35,12 @@ The app is not signed with a paid Apple Developer ID, so a downloaded build need
 
 **Permissions.** Holding a key needs *Accessibility* and *Input Monitoring* (System Settings → Privacy & Security). That is only used to see the one trigger key; a quick tap still types the key as normal. Until you allow it, **⌥ Space** opens the wheel. Buttons that press shortcuts use the same Accessibility permission.
 
+## Updates
+
+Spoke checks GitHub for a newer release about once a day. When there is one, the menu bar icon gets a small ↑ and the menu shows **Update to Spoke x.y.z…**. One click downloads the release, swaps the app and restarts it. Switch it off with **Check for updates automatically** in the menu, or check by hand with **Check for updates…**.
+
+That check is the only network request Spoke makes: one anonymous request to `api.github.com` for the latest release of this repository. Nothing about you or your packs is sent. Because Spoke is not signed with a paid Apple Developer ID, macOS may ask you to allow Accessibility and Input Monitoring again after an update.
+
 ## Using it
 
 - **Hold the trigger** (default `§` on ISO keyboards, right `⌥` otherwise), point, release.
