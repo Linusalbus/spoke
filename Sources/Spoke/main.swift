@@ -2,7 +2,7 @@ import Cocoa
 import Carbon.HIToolbox
 import ServiceManagement
 
-let repoURL = "https://github.com/OWNER/spoke"
+let repoURL = "https://github.com/Linusalbus/spoke"
 let defaultWheelKey = "proton/suite"
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

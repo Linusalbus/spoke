@@ -25,7 +25,7 @@ Wheels hold 2–12 buttons. A pack can bring several wheels, and a wheel can hav
 Needs macOS 13+ and the Xcode command line tools (`xcode-select --install`).
 
 ```bash
-git clone https://github.com/OWNER/spoke && cd spoke
+git clone https://github.com/Linusalbus/spoke && cd spoke
 Scripts/fetch-proton-icons.sh     # optional: the Proton pack's logos (not stored in the repo)
 Scripts/make_app.sh --install     # builds and copies Spoke.app to ~/Applications
 open ~/Applications/Spoke.app
