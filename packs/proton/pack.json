@@ -1,0 +1,114 @@
+{
+  "id": "proton",
+  "name": "Proton",
+  "author": "Spoke contributors",
+  "version": "1.0.0",
+  "description": "Mail, Calendar, Pass, Drive, VPN, Docs, Wallet and Account. Opens the desktop app when it is installed, the website otherwise. Unofficial: not affiliated with Proton AG.",
+  "wheels": [
+    {
+      "id": "suite",
+      "name": "Proton",
+      "items": [
+        {
+          "name": "Mail",
+          "icon": [
+            "img:icons/mail.png",
+            "sf:envelope.fill"
+          ],
+          "color": "#6D4AFF",
+          "tile": "light",
+          "app": [
+            "Proton Mail"
+          ],
+          "open": "https://mail.proton.me"
+        },
+        {
+          "name": "Calendar",
+          "icon": [
+            "img:icons/calendar.png",
+            "sf:calendar"
+          ],
+          "color": "#4C8DFF",
+          "tile": "full",
+          "app": [
+            "Proton Calendar"
+          ],
+          "open": "https://calendar.proton.me"
+        },
+        {
+          "name": "Pass",
+          "icon": [
+            "img:icons/pass.png",
+            "sf:key.fill"
+          ],
+          "color": "#1EA885",
+          "tile": "light",
+          "app": [
+            "Proton Pass"
+          ],
+          "open": "https://pass.proton.me"
+        },
+        {
+          "name": "Drive",
+          "icon": [
+            "img:icons/drive.png",
+            "sf:externaldrive.fill"
+          ],
+          "color": "#E0568A",
+          "tile": "light",
+          "app": [
+            "Proton Drive"
+          ],
+          "open": "https://drive.proton.me"
+        },
+        {
+          "name": "VPN",
+          "icon": [
+            "img:icons/vpn.png",
+            "sf:lock.shield.fill"
+          ],
+          "color": "#2FBF71",
+          "tile": "light",
+          "app": [
+            "ProtonVPN",
+            "Proton VPN"
+          ],
+          "open": "https://account.proton.me/vpn"
+        },
+        {
+          "name": "Docs",
+          "icon": [
+            "img:icons/docs.png",
+            "sf:doc.text.fill"
+          ],
+          "color": "#F29F3D",
+          "tile": "full",
+          "open": "https://docs.proton.me"
+        },
+        {
+          "name": "Wallet",
+          "icon": [
+            "img:icons/wallet.png",
+            "sf:creditcard.fill"
+          ],
+          "color": "#F0642F",
+          "tile": "light",
+          "app": [
+            "Proton Wallet"
+          ],
+          "open": "https://wallet.proton.me"
+        },
+        {
+          "name": "Account",
+          "icon": [
+            "img:icons/account.png",
+            "sf:person.crop.circle.fill"
+          ],
+          "color": "#8B7DFF",
+          "tile": "light",
+          "open": "https://account.proton.me"
+        }
+      ]
+    }
+  ]
+}

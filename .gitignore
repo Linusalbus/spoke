@@ -1,0 +1,6 @@
+.build/
+build/
+.swiftpm/
+.DS_Store
+# Product logos are fetched by Scripts/fetch-proton-icons.sh, never committed (they belong to Proton)
+packs/proton/icons/*.png

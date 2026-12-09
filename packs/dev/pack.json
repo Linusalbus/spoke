@@ -1,0 +1,99 @@
+{
+  "id": "dev",
+  "name": "Developer",
+  "author": "Spoke contributors",
+  "version": "1.0.0",
+  "description": "Code, terminal, GitHub and a docs submenu. Shows what submenus and shell buttons look like.",
+  "wheels": [
+    {
+      "id": "main",
+      "name": "Dev",
+      "items": [
+        {
+          "name": "VS Code",
+          "icon": [
+            "app:com.microsoft.VSCode",
+            "sf:chevron.left.forwardslash.chevron.right"
+          ],
+          "color": "#4C8DFF",
+          "app": [
+            "com.microsoft.VSCode",
+            "Visual Studio Code"
+          ],
+          "open": "https://vscode.dev"
+        },
+        {
+          "name": "Terminal",
+          "icon": [
+            "app:Terminal",
+            "sf:terminal.fill"
+          ],
+          "color": "#2FBF71",
+          "app": [
+            "Terminal",
+            "iTerm"
+          ]
+        },
+        {
+          "name": "GitHub",
+          "icon": [
+            "sf:chevron.left.slash.chevron.right"
+          ],
+          "color": "#6D4AFF",
+          "open": "https://github.com"
+        },
+        {
+          "name": "localhost",
+          "icon": [
+            "sf:network"
+          ],
+          "color": "#F29F3D",
+          "subtitle": "PORT 3000",
+          "open": "http://localhost:3000"
+        },
+        {
+          "name": "Docs",
+          "icon": [
+            "sf:book.fill"
+          ],
+          "color": "#E0568A",
+          "items": [
+            {
+              "name": "MDN",
+              "icon": [
+                "sf:globe"
+              ],
+              "color": "#4C8DFF",
+              "open": "https://developer.mozilla.org"
+            },
+            {
+              "name": "Swift",
+              "icon": [
+                "sf:swift"
+              ],
+              "color": "#F0642F",
+              "open": "https://www.swift.org/documentation/"
+            },
+            {
+              "name": "Stack Overflow",
+              "icon": [
+                "sf:questionmark.bubble.fill"
+              ],
+              "color": "#F29F3D",
+              "open": "https://stackoverflow.com"
+            }
+          ]
+        },
+        {
+          "name": "Stay awake",
+          "icon": [
+            "sf:cup.and.saucer.fill"
+          ],
+          "color": "#8B7DFF",
+          "subtitle": "1 HOUR",
+          "shell": "caffeinate -t 3600 >/dev/null 2>&1 &"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Spoke pack",
+  "type": "object",
+  "required": ["id", "name", "wheels"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "name": { "type": "string" },
+    "author": { "type": "string" },
+    "version": { "type": "string" },
+    "description": { "type": "string" },
+    "homepage": { "type": "string" },
+    "wheels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "items"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "hotkey": { "type": "string" },
+          "items": { "type": "array", "minItems": 2, "maxItems": 12, "items": { "$ref": "#/definitions/item" } }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "item": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "icon": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+        "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "tile": { "enum": ["light", "full", "none"] },
+        "app": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+        "open": { "type": "string" },
+        "keys": { "type": "string" },
+        "shell": { "type": "string" },
+        "applescript": { "type": "string" },
+        "items": { "type": "array", "items": { "$ref": "#/definitions/item" } }
+      }
+    }
+  }
+}

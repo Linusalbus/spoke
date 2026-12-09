@@ -1,0 +1,92 @@
+{
+  "id": "essentials",
+  "name": "Mac essentials",
+  "author": "Spoke contributors",
+  "version": "1.0.0",
+  "description": "Everyday Mac things: screenshots, lock screen, emoji picker and the apps you reach for.",
+  "wheels": [
+    {
+      "id": "main",
+      "name": "Essentials",
+      "items": [
+        {
+          "name": "Screenshot",
+          "icon": [
+            "sf:camera.viewfinder"
+          ],
+          "color": "#4C8DFF",
+          "keys": "cmd+shift+5"
+        },
+        {
+          "name": "Lock",
+          "icon": [
+            "sf:lock.fill"
+          ],
+          "color": "#E0568A",
+          "keys": "ctrl+cmd+q"
+        },
+        {
+          "name": "Emoji",
+          "icon": [
+            "sf:face.smiling"
+          ],
+          "color": "#F29F3D",
+          "keys": "ctrl+cmd+space"
+        },
+        {
+          "name": "Spotlight",
+          "icon": [
+            "sf:magnifyingglass"
+          ],
+          "color": "#6D4AFF",
+          "keys": "cmd+space"
+        },
+        {
+          "name": "Settings",
+          "icon": [
+            "app:System Settings",
+            "sf:gearshape.fill"
+          ],
+          "color": "#8B7DFF",
+          "app": [
+            "System Settings",
+            "System Preferences"
+          ]
+        },
+        {
+          "name": "Activity",
+          "icon": [
+            "app:Activity Monitor",
+            "sf:waveform.path.ecg"
+          ],
+          "color": "#1EA885",
+          "app": [
+            "Activity Monitor"
+          ]
+        },
+        {
+          "name": "Notes",
+          "icon": [
+            "app:Notes",
+            "sf:note.text"
+          ],
+          "color": "#F0642F",
+          "app": [
+            "Notes"
+          ]
+        },
+        {
+          "name": "Terminal",
+          "icon": [
+            "app:Terminal",
+            "sf:terminal.fill"
+          ],
+          "color": "#2FBF71",
+          "app": [
+            "Terminal"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,219 @@
+import Cocoa
+import Carbon.HIToolbox
+import ServiceManagement
+
+let repoURL = "https://github.com/OWNER/spoke"
+let defaultWheelKey = "proton/suite"
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let controller = WheelController()
+    let holdKey = HoldKey()
+    var statusItem: NSStatusItem!
+    var carbonRefs: [EventHotKeyRef] = []
+    var carbonWheels: [UInt32: LoadedWheel] = [:]
+    var retry: Timer?
+    var warned = false
+
+    var triggerIndex: Int {
+        get {
+            if UserDefaults.standard.object(forKey: "trigger") == nil { return Int(KBGetLayoutType(Int16(LMGetKbdType()))) == kKeyboardISO ? 0 : 1 }
+            return UserDefaults.standard.integer(forKey: "trigger")
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "trigger") }
+    }
+
+    var activeWheel: LoadedWheel? {
+        let all = PackStore.shared.wheels
+        let want = UserDefaults.standard.string(forKey: "activeWheel") ?? defaultWheelKey
+        return all.first { $0.key == want } ?? all.first
+    }
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Spoke")
+        PackStore.shared.reload()
+        installCarbonHandler()
+        registerAll()
+        rebuildMenu()
+        holdKey.onShow = { [weak self] in if let w = self?.activeWheel { self?.controller.show(w) } }
+        holdKey.onRelease = { [weak self] in self?.controller.released() }
+        NSEvent.addGlobalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e) }
+        NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e); return e }
+    }
+
+    func otherMouse(_ e: NSEvent) {
+        if e.type == .otherMouseDown { if !controller.visible, let w = activeWheel { controller.show(w) } }
+        else { controller.released() }
+    }
+
+    // MARK: hotkeys
+
+    func installCarbonHandler() {
+        var spec = [
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
+        ]
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, userData in
+            guard let userData = userData, let event = event else { return noErr }
+            let d = Unmanaged<AppDelegate>.fromOpaque(userData).takeUnretainedValue()
+            var hk = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
+            let kind = GetEventKind(event)
+            DispatchQueue.main.async {
+                if kind == UInt32(kEventHotKeyPressed) {
+                    if d.controller.visible { d.controller.hide() }
+                    else if let w = d.carbonWheels[hk.id] ?? d.activeWheel { d.controller.show(w) }
+                } else { d.controller.released() }
+            }
+            return noErr
+        }, 2, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
+    }
+
+    func registerCarbon(key: UInt32, mods: UInt32, id: UInt32, wheel: LoadedWheel?) {
+        var ref: EventHotKeyRef?
+        let hkID = EventHotKeyID(signature: OSType(0x53504B31), id: id)
+        if RegisterEventHotKey(key, mods, hkID, GetApplicationEventTarget(), 0, &ref) == noErr, let r = ref {
+            carbonRefs.append(r)
+            if let w = wheel { carbonWheels[id] = w }
+        }
+    }
+
+    func registerAll() {
+        carbonRefs.forEach { UnregisterEventHotKey($0) }
+        carbonRefs = []; carbonWheels = [:]
+        holdKey.stop(); retry?.invalidate(); retry = nil
+
+        // each wheel may bring its own shortcut
+        for (i, w) in PackStore.shared.wheels.enumerated() {
+            if let hk = w.def.hotkey, let k = KeyCombo.parse(hk) { registerCarbon(key: UInt32(k.code), mods: k.carbon, id: UInt32(100 + i), wheel: w) }
+        }
+
+        let p = triggerPresets[min(max(triggerIndex, 0), triggerPresets.count - 1)]
+        guard p.hold else { registerCarbon(key: p.key, mods: p.mods, id: 1, wheel: nil); return }
+
+        if AXIsProcessTrusted() && holdKey.start(keyCode: p.key) { return }
+        // not allowed yet: ask, and keep ⌥ Space working meanwhile so the wheel is never dead
+        registerCarbon(key: UInt32(kVK_Space), mods: UInt32(optionKey), id: 1, wheel: nil)
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        _ = CGRequestListenEventAccess()
+        if !warned { warned = true; permissionAlert() }
+        retry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
+            guard let self = self, AXIsProcessTrusted(), self.holdKey.start(keyCode: p.key) else { return }
+            t.invalidate()
+        }
+    }
+
+    func permissionAlert() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Spoke needs permission to see the key you hold"
+        a.informativeText = "Open System Settings → Privacy & Security and switch Spoke on under both Accessibility and Input Monitoring. If it is already listed, remove it with the − button and add it again (it stops matching after an update).\n\nUntil then the wheel opens with ⌥ Space."
+        a.addButton(withTitle: "Open Accessibility")
+        a.addButton(withTitle: "Open Input Monitoring")
+        a.addButton(withTitle: "Later")
+        let r = a.runModal()
+        if r == .alertFirstButtonReturn { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
+        if r == .alertSecondButtonReturn { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!) }
+    }
+
+    // MARK: menu
+
+    func rebuildMenu() {
+        let m = NSMenu()
+        let show = NSMenuItem(title: "Show wheel", action: #selector(showWheel), keyEquivalent: ""); show.target = self; m.addItem(show)
+        m.addItem(.separator())
+
+        let wheels = PackStore.shared.wheels
+        let wTitle = NSMenuItem(title: "Wheel", action: nil, keyEquivalent: ""); let wSub = NSMenu()
+        for (i, w) in wheels.enumerated() {
+            let it = NSMenuItem(title: "\(w.def.name) — \(w.pack.pack.name)", action: #selector(pickWheel(_:)), keyEquivalent: "")
+            it.target = self; it.tag = i; it.state = w.key == activeWheel?.key ? .on : .off
+            wSub.addItem(it)
+        }
+        wTitle.submenu = wSub; m.addItem(wTitle)
+
+        let packs = NSMenuItem(title: "Packs", action: nil, keyEquivalent: ""); let pSub = NSMenu()
+        for (title, sel) in [("Install pack…", #selector(installPack)), ("Reload packs", #selector(reloadPacks)), ("Open packs folder", #selector(openPacksFolder))] {
+            let it = NSMenuItem(title: title, action: sel, keyEquivalent: ""); it.target = self; pSub.addItem(it)
+        }
+        if !PackStore.shared.errors.isEmpty {
+            pSub.addItem(.separator())
+            let e = NSMenuItem(title: "⚠︎ \(PackStore.shared.errors.count) pack(s) failed to load", action: #selector(showErrors), keyEquivalent: ""); e.target = self; pSub.addItem(e)
+        }
+        packs.submenu = pSub; m.addItem(packs)
+
+        let hk = NSMenuItem(title: "Trigger", action: nil, keyEquivalent: ""); let hSub = NSMenu()
+        for (i, p) in triggerPresets.enumerated() {
+            let it = NSMenuItem(title: p.title, action: #selector(pickTrigger(_:)), keyEquivalent: "")
+            it.target = self; it.tag = i; it.state = i == triggerIndex ? .on : .off; hSub.addItem(it)
+        }
+        hk.submenu = hSub; m.addItem(hk)
+
+        let login = NSMenuItem(title: "Launch at login", action: #selector(toggleLogin), keyEquivalent: "")
+        login.target = self; login.state = SMAppService.mainApp.status == .enabled ? .on : .off; m.addItem(login)
+        m.addItem(.separator())
+        let about = NSMenuItem(title: "Spoke on GitHub", action: #selector(openRepo), keyEquivalent: ""); about.target = self; m.addItem(about)
+        m.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        statusItem.menu = m
+    }
+
+    @objc func showWheel() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if let w = self.activeWheel { self.controller.show(w) } } }
+    @objc func pickWheel(_ s: NSMenuItem) {
+        let all = PackStore.shared.wheels
+        if s.tag < all.count { UserDefaults.standard.set(all[s.tag].key, forKey: "activeWheel") }
+        rebuildMenu()
+    }
+    @objc func pickTrigger(_ s: NSMenuItem) { triggerIndex = s.tag; registerAll(); rebuildMenu() }
+    @objc func reloadPacks() { PackStore.shared.reload(); registerAll(); rebuildMenu() }
+    @objc func openPacksFolder() { try? FileManager.default.createDirectory(at: PackStore.userDir, withIntermediateDirectories: true); NSWorkspace.shared.open(PackStore.userDir) }
+    @objc func openRepo() { NSWorkspace.shared.open(URL(string: repoURL)!) }
+    @objc func showErrors() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert(); a.messageText = "Packs that failed to load"
+        a.informativeText = PackStore.shared.errors.joined(separator: "\n\n"); a.runModal()
+    }
+    @objc func toggleLogin() {
+        do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } } catch { NSSound.beep() }
+        rebuildMenu()
+    }
+
+    @objc func installPack() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.message = "Choose a pack folder (with pack.json) or a .zip"
+        panel.canChooseFiles = true; panel.canChooseDirectories = true; panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let src = panel.url else { return }
+        do {
+            var folder = src
+            if src.pathExtension.lowercased() == "zip" {
+                let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("spoke-\(UUID().uuidString)")
+                try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); p.arguments = ["-x", "-k", src.path, tmp.path]
+                try p.run(); p.waitUntilExit()
+                // find the folder that holds pack.json (zip may nest it one level)
+                if FileManager.default.fileExists(atPath: tmp.appendingPathComponent("pack.json").path) { folder = tmp }
+                else if let sub = try FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil).first(where: { FileManager.default.fileExists(atPath: $0.appendingPathComponent("pack.json").path) }) { folder = sub }
+                else { throw NSError(domain: "Spoke", code: 1, userInfo: [NSLocalizedDescriptionKey: "No pack.json found in the zip"]) }
+            }
+            let data = try Data(contentsOf: folder.appendingPathComponent("pack.json"))
+            let pack = try JSONDecoder().decode(Pack.self, from: data)
+            let dest = PackStore.userDir.appendingPathComponent(pack.id)
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.createDirectory(at: PackStore.userDir, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: folder, to: dest)
+            reloadPacks()
+            let a = NSAlert(); a.messageText = "Installed “\(pack.name)”"
+            let code = pack.wheels.contains { $0.items.contains { $0.runsCode } }
+            a.informativeText = (code ? "This pack can run commands. Spoke will ask before running any of them.\n\n" : "") + "Pick it under Wheel in the menu bar."
+            a.runModal()
+        } catch {
+            let a = NSAlert(); a.alertStyle = .warning; a.messageText = "Could not install the pack"; a.informativeText = "\(error)"; a.runModal()
+        }
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()

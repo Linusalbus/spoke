@@ -1,0 +1,30 @@
+#!/bin/bash
+# Builds Spoke.app into ./build and (optionally) installs it to ~/Applications:  Scripts/make_app.sh [--install]
+set -e
+cd "$(dirname "$0")/.."
+swift build -c release
+APP="build/Spoke.app"
+rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp .build/release/Spoke "$APP/Contents/MacOS/Spoke"
+cp -R packs "$APP/Contents/Resources/packs"
+cat > "$APP/Contents/Info.plist" <<'PL'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Spoke</string>
+<key>CFBundleDisplayName</key><string>Spoke</string>
+<key>CFBundleIdentifier</key><string>app.spoke.Spoke</string>
+<key>CFBundleExecutable</key><string>Spoke</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+PL
+codesign --force --sign - "$APP"
+echo "Built $APP"
+if [ "$1" = "--install" ]; then
+  mkdir -p ~/Applications && rm -rf ~/Applications/Spoke.app && cp -R "$APP" ~/Applications/
+  echo "Installed to ~/Applications/Spoke.app"
+fi
