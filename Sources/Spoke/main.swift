@@ -4,6 +4,7 @@ import ServiceManagement
 import SwiftUI
 
 let repoURL = "https://github.com/Linusalbus/spoke"
+let coffeeURL = "https://buymeacoffee.com/linux3d"
 let defaultWheelKey = "proton/suite"
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -33,13 +34,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// The wheel to open now: one tied to the app in front, otherwise the chosen default.
     var wheelForNow: LoadedWheel? {
-        if let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, id != Bundle.main.bundleIdentifier,
-           let w = PackStore.shared.wheels.first(where: { $0.def.apps?.contains(id) == true }) { return w }
+        let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if let id = id, id != Bundle.main.bundleIdentifier,
+           let w = PackStore.shared.wheels.first(where: { $0.def.apps?.contains(id) == true }) { dlog("front \(id) -> \(w.key)"); return w }
+        dlog("front \(id ?? "?") -> default \(activeWheel?.key ?? "none")")
         return activeWheel
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
         AppDelegate.shared = self
+        ThemeStore.applyAppAppearance()
+        IconStore.apply()
         buildMainMenu()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Spoke")
@@ -48,12 +53,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         installCarbonHandler()
         registerAll()
         rebuildMenu()
-        holdKey.onShow = { [weak self] in if let w = self?.wheelForNow { self?.controller.show(w) } }
-        holdKey.onRelease = { [weak self] in self?.controller.released() }
+        holdKey.onShow = { [weak self] in self?.triggerDown() }
+        holdKey.onRelease = { [weak self] in self?.triggerUp() }
         scheduleUpdateChecks()
         if CommandLine.arguments.contains("--update-now") { checkForUpdates(manual: false, install: true) }
         NSEvent.addGlobalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e) }
         NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] e in self?.otherMouse(e); return e }
+    }
+
+    // MARK: trigger behaviour
+
+    /// "hold": the wheel is there while you hold the key, letting go picks. "release": it appears when you let go, then click.
+    var openMode: String {
+        get { UserDefaults.standard.string(forKey: "openMode") ?? "hold" }
+        set { UserDefaults.standard.set(newValue, forKey: "openMode") }
+    }
+    var pendingWheel: LoadedWheel?
+    var swallowUp = false
+
+    func triggerDown() {
+        if openMode == "hold", !controller.visible, let w = pendingWheel ?? wheelForNow { controller.show(w) }
+    }
+
+    func triggerUp() {
+        if openMode == "release" {
+            if !controller.visible, let w = pendingWheel ?? wheelForNow { controller.show(w, keepOpen: true) }
+        } else { controller.released() }
+        pendingWheel = nil
     }
 
     // MARK: window
@@ -90,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let app = NSMenu(); appItem.submenu = app
         add(app, "About Spoke", #selector(openRepo), target: self)
         add(app, "Check for Updates…", #selector(manualCheck), target: self)
+        add(app, "Buy Me a Coffee", #selector(openCoffee), target: self)
         app.addItem(.separator())
         add(app, "Settings…", #selector(openSettings), ",", target: self)
         app.addItem(.separator())
@@ -143,8 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func otherMouse(_ e: NSEvent) {
-        if e.type == .otherMouseDown { if !controller.visible, let w = wheelForNow { controller.show(w) } }
-        else { controller.released() }
+        if e.type == .otherMouseDown { triggerDown() } else { triggerUp() }
     }
 
     // MARK: hotkeys
@@ -162,9 +188,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let kind = GetEventKind(event)
             DispatchQueue.main.async {
                 if kind == UInt32(kEventHotKeyPressed) {
-                    if d.controller.visible { d.controller.hide() }
-                    else if let w = d.carbonWheels[hk.id] ?? d.wheelForNow { d.controller.show(w) }
-                } else { d.controller.released() }
+                    if d.controller.visible { d.controller.hide(); d.swallowUp = true }
+                    else { d.pendingWheel = d.carbonWheels[hk.id]; d.triggerDown() }
+                } else if d.swallowUp { d.swallowUp = false }
+                else { d.triggerUp() }
             }
             return noErr
         }, 2, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
@@ -192,29 +219,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let p = triggerPresets[min(max(triggerIndex, 0), triggerPresets.count - 1)]
         guard p.hold else { registerCarbon(key: p.key, mods: p.mods, id: 1, wheel: nil); return }
 
-        if AXIsProcessTrusted() && holdKey.start(keyCode: p.key) { return }
+        let trusted = AXIsProcessTrusted()
+        let listen = CGPreflightListenEventAccess()
+        let started = trusted && listen && holdKey.start(keyCode: p.key)
+        dlog("trigger \(p.title) key=\(p.key) trusted=\(trusted) tap=\(started) listen=\(listen)")
+        if started { return }
         // not allowed yet: ask, and keep ⌥ Space working meanwhile so the wheel is never dead
         registerCarbon(key: UInt32(kVK_Space), mods: UInt32(optionKey), id: 1, wheel: nil)
-        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
-        _ = CGRequestListenEventAccess()
-        if !warned { warned = true; permissionAlert() }
+        if !warned {
+            warned = true
+            if !trusted { _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) }
+            else if !listen { _ = CGRequestListenEventAccess() }
+        }
         retry = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
-            guard let self = self, AXIsProcessTrusted(), self.holdKey.start(keyCode: p.key) else { return }
+            guard let self = self, AXIsProcessTrusted(), CGPreflightListenEventAccess(), self.holdKey.start(keyCode: p.key) else { return }
             t.invalidate()
         }
     }
 
-    func permissionAlert() {
+    /// Which permissions are missing right now, by name.
+    static func missingPermissions() -> [String] {
+        var m: [String] = []
+        if !AXIsProcessTrusted() { m.append("Accessibility") }
+        if !CGPreflightListenEventAccess() { m.append("Input Monitoring") }
+        return m
+    }
+
+    private var lastAlert = Date.distantPast
+
+    /// Says only what is missing, and never more than once every ten minutes.
+    func permissionAlert(reason: String? = nil) {
+        let missing = Self.missingPermissions()
+        guard !missing.isEmpty, Date().timeIntervalSince(lastAlert) > 600 else { return }
+        lastAlert = Date()
         NSApp.activate(ignoringOtherApps: true)
         let a = NSAlert()
-        a.messageText = "Spoke needs permission to see the key you hold"
-        a.informativeText = "Open System Settings → Privacy & Security and switch Spoke on under both Accessibility and Input Monitoring. If it is already listed, remove it with the − button and add it again (it stops matching after an update).\n\nUntil then the wheel opens with ⌥ Space."
-        a.addButton(withTitle: "Open Accessibility")
-        a.addButton(withTitle: "Open Input Monitoring")
+        let what = missing.joined(separator: " and ")
+        a.messageText = "Spoke needs \(what)"
+        a.informativeText = (reason.map { $0 + "\n\n" } ?? "") +
+            "Switch Spoke on under \(what) in System Settings → Privacy & Security. If it is already listed, remove it with the − button and add it again."
+            + (reason == nil ? "\n\nUntil then the wheel opens with ⌥ Space." : "")
+        for m in missing { a.addButton(withTitle: "Open \(m)") }
         a.addButton(withTitle: "Later")
         let r = a.runModal()
-        if r == .alertFirstButtonReturn { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
-        if r == .alertSecondButtonReturn { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!) }
+        let idx = r.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        if idx >= 0, idx < missing.count {
+            let pane = missing[idx] == "Accessibility" ? "Privacy_Accessibility" : "Privacy_ListenEvent"
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+        }
     }
 
     // MARK: menu
@@ -263,6 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         auto.target = self; auto.state = Updater.shared.autoCheck ? .on : .off; m.addItem(auto)
         m.addItem(.separator())
         let ver = NSMenuItem(title: "Spoke \(Updater.currentVersion)", action: nil, keyEquivalent: ""); ver.isEnabled = false; m.addItem(ver)
+        let coffee = NSMenuItem(title: "☕ Buy me a coffee", action: #selector(openCoffee), keyEquivalent: ""); coffee.target = self; m.addItem(coffee)
         let about = NSMenuItem(title: "Spoke on GitHub", action: #selector(openRepo), keyEquivalent: ""); about.target = self; m.addItem(about)
         m.addItem(NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = m
@@ -341,6 +394,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func pickTrigger(_ s: NSMenuItem) { triggerIndex = s.tag; registerAll(); rebuildMenu() }
     @objc func reloadPacks() { PackStore.shared.reload(); packsChanged() }
     @objc func openPacksFolder() { try? FileManager.default.createDirectory(at: PackStore.userDir, withIntermediateDirectories: true); NSWorkspace.shared.open(PackStore.userDir) }
+    @objc func openCoffee() { NSWorkspace.shared.open(URL(string: coffeeURL)!) }
     @objc func openRepo() { NSWorkspace.shared.open(URL(string: repoURL)!) }
     @objc func showErrors() {
         NSApp.activate(ignoringOtherApps: true)
@@ -355,36 +409,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func installPack() {
         NSApp.activate(ignoringOtherApps: true)
         let panel = NSOpenPanel()
-        panel.message = "Choose a pack folder (with pack.json) or a .zip"
-        panel.canChooseFiles = true; panel.canChooseDirectories = true; panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let src = panel.url else { return }
-        do {
-            var folder = src
-            if src.pathExtension.lowercased() == "zip" {
-                let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("spoke-\(UUID().uuidString)")
-                try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); p.arguments = ["-x", "-k", src.path, tmp.path]
-                try p.run(); p.waitUntilExit()
-                // find the folder that holds pack.json (zip may nest it one level)
-                if FileManager.default.fileExists(atPath: tmp.appendingPathComponent("pack.json").path) { folder = tmp }
-                else if let sub = try FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil).first(where: { FileManager.default.fileExists(atPath: $0.appendingPathComponent("pack.json").path) }) { folder = sub }
-                else { throw NSError(domain: "Spoke", code: 1, userInfo: [NSLocalizedDescriptionKey: "No pack.json found in the zip"]) }
-            }
-            let data = try Data(contentsOf: folder.appendingPathComponent("pack.json"))
-            let pack = try JSONDecoder().decode(Pack.self, from: data)
-            let dest = PackStore.userDir.appendingPathComponent(pack.id)
-            try? FileManager.default.removeItem(at: dest)
-            try FileManager.default.createDirectory(at: PackStore.userDir, withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: folder, to: dest)
-            reloadPacks()
-            let a = NSAlert(); a.messageText = "Installed “\(pack.name)”"
-            let code = pack.wheels.contains { $0.items.contains { $0.runsCode } }
-            a.informativeText = (code ? "This pack can run commands. Spoke will ask before running any of them.\n\n" : "") + "Pick it under Wheel in the menu bar."
-            a.runModal()
-        } catch {
-            let a = NSAlert(); a.alertStyle = .warning; a.messageText = "Could not install the pack"; a.informativeText = "\(error)"; a.runModal()
-        }
+        panel.message = "Choose a .spoke file, a pack folder or a .zip"
+        panel.canChooseFiles = true; panel.canChooseDirectories = true; panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        Sharing.importFiles(panel.urls)
     }
+
+    func application(_ application: NSApplication, open urls: [URL]) { Sharing.importFiles(urls) }
 }
 
 // Headless helpers:  Spoke --check-update   |   Spoke --update-now

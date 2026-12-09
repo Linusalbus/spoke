@@ -26,7 +26,12 @@ final class EditorModel: ObservableObject {
 
     // MARK: loading
 
+    /// True while the editor's own save is announcing itself. Reloading from disk then would rebuild every button
+    /// (new identities) and make the field you are typing in lose focus.
+    var savingOwnChange = false
+
     func reload() {
+        if savingOwnChange { return }
         packs = PackStore.shared.packs.map { EditablePack(dir: $0.dir, pack: $0.pack, bundled: $0.bundled) }
         if page == nil, let w = AppDelegate.shared?.activeWheel { page = .wheel(w.key) }
         if case .wheel(let k)? = page, wheel(for: k) == nil { page = packs.first.flatMap { p in p.pack.wheels.first.map { .wheel(p.id + "/" + $0.id) } } }
@@ -70,16 +75,62 @@ final class EditorModel: ObservableObject {
         setItems(all)
     }
 
-    func addItem() {
+    func addItem(_ it: Item? = nil) {
         var all = items
         guard all.count < 12 else { return }
-        var it = Item(name: "New button")
-        it.icon = ["sf:star.fill"]
-        it.color = "#6D4AFF"
-        it.open = "https://example.com"
-        all.append(it)
+        all.append(it ?? Item.starter("New button"))
         setItems(all)
         selected = all.count - 1
+    }
+
+    func replaceItem(_ i: Int, with it: Item) {
+        var all = items
+        guard i < all.count else { return }
+        all[i] = it
+        setItems(all)
+        selected = i
+    }
+
+    func swapItems(_ a: Int, _ b: Int) {
+        var all = items
+        guard a < all.count, b < all.count, a != b else { return }
+        all.swapAt(a, b)
+        setItems(all)
+        selected = b
+    }
+
+    /// Grows with empty slots or shrinks from the end. A wheel keeps between 2 and 12 slots.
+    func setSlotCount(_ n: Int) {
+        var all = items
+        let n = min(max(n, 2), 12)
+        guard n != all.count else { return }
+        if n > all.count {
+            while all.count < n {
+                var e = Item(name: "Empty")
+                e.icon = ["sf:plus"]; e.color = "#6B6B80"
+                all.append(e)
+            }
+        } else { all.removeLast(all.count - n) }
+        setItems(all)
+        if let s = selected, s >= all.count { selected = nil }
+    }
+
+    /// Copies an image file into the pack and returns the path to store in `icon`.
+    func importImage(_ src: URL) -> String? {
+        guard let packID = current?.pack.id else { return nil }
+        ensureEditable(packID)
+        guard let c = current else { return nil }
+        let dir = c.pack.dir.appendingPathComponent("icons", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appendingPathComponent(src.lastPathComponent)
+        if dest.path != src.path { try? FileManager.default.removeItem(at: dest); try? FileManager.default.copyItem(at: src, to: dest) }
+        return "icons/" + src.lastPathComponent
+    }
+
+    func setImage(_ i: Int, url: URL) {
+        guard let rel = importImage(url) else { return }
+        updateItem(i) { $0.icon = ["img:" + rel]; $0.tile = $0.tile ?? "light" }
+        selected = i
     }
 
     func deleteItem(_ i: Int) {
@@ -160,8 +211,9 @@ final class EditorModel: ObservableObject {
         let w = DispatchWorkItem { [weak self] in
             Self.write(p)
             PackStore.shared.reload()
+            self?.savingOwnChange = true
             AppDelegate.shared?.packsChanged()
-            _ = self
+            self?.savingOwnChange = false
         }
         saveWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
@@ -224,6 +276,33 @@ final class EditorModel: ObservableObject {
         PackStore.shared.reload(); reload(); AppDelegate.shared?.packsChanged()
     }
 
+    /// Copies one wheel. Inside your own pack the copy joins it; a built-in wheel is copied into a new pack of your own.
+    /// The copy starts without an own shortcut or app link, so it never competes with the original.
+    func duplicateWheel(_ key: String? = nil) {
+        guard let k = key ?? currentKey, let c = wheel(for: k) else { return }
+        var w = c.wheel
+        w.name += " copy"; w.hotkey = nil; w.apps = nil
+        if c.pack.bundled {
+            let id = uniqueID(Self.slug(w.name))
+            w.id = "main"
+            var pack = c.pack.pack
+            pack.id = id; pack.name = w.name; pack.author = nil; pack.wheels = [w]
+            let dest = PackStore.userDir.appendingPathComponent(id)
+            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.copyItem(at: c.pack.dir, to: dest)
+            Self.write(EditablePack(dir: dest, pack: pack, bundled: false))
+            PackStore.shared.reload(); reload(); AppDelegate.shared?.packsChanged()
+            page = .wheel(id + "/main")
+        } else {
+            var newID = "copy", n = 2
+            while c.pack.pack.wheels.contains(where: { $0.id == newID }) { newID = "copy-\(n)"; n += 1 }
+            w.id = newID
+            mutatePack(c.pack.id) { $0.wheels.append(w) }
+            page = .wheel(c.pack.id + "/" + newID)
+        }
+        path = []; selected = nil
+    }
+
     func addWheel(to packID: String) {
         mutatePack(packID) { p in
             var id = "wheel", n = 2
@@ -244,7 +323,7 @@ extension Item {
     static func starter(_ name: String, app: String? = nil, sf: String = "star.fill", color: String = "#6D4AFF") -> Item {
         var i = Item(name: name)
         i.icon = ["sf:" + sf]; i.color = color
-        if let a = app { i.app = [a] } else { i.open = "https://example.com" }
+        if let a = app { i.app = [a] } else { i.open = "" }
         return i
     }
 }

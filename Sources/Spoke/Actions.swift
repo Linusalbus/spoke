@@ -19,7 +19,11 @@ enum Runner {
         }
         if let k = item.keys {
             // let the wheel disappear and focus settle first
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { _ = KeyCombo.post(k) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                if !AXIsProcessTrusted() { AppDelegate.shared?.permissionAlert(reason: "Spoke can't press keys in other apps yet.") ; return }
+                let ok = KeyCombo.post(k)
+                dlog("keys \(k) posted=\(ok) trusted=\(AXIsProcessTrusted()) front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")
+            }
             return
         }
         if let cmd = item.shell {

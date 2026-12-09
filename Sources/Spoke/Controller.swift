@@ -15,10 +15,10 @@ final class WheelController {
 
     var visible: Bool { panel?.isVisible ?? false }
 
-    func show(_ w: LoadedWheel) {
+    func show(_ w: LoadedWheel, keepOpen: Bool = false) {
         guard !visible else { return }
         wheel = w; stack = []
-        pressedAt = Date()
+        pressedAt = keepOpen ? .distantPast : Date()
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main!
         let panel = WheelPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)

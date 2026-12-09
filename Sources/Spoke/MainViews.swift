@@ -1,10 +1,14 @@
 import SwiftUI
 import ServiceManagement
+import UniformTypeIdentifiers
 
 // MARK: - Root
 
 struct RootView: View {
     @StateObject private var model = EditorModel()
+    @State private var dropping = false
+    @AppStorage("accentHex") private var accentHex = ""
+    @AppStorage("appAppearance") private var appAppearance = "system"
 
     var body: some View {
         NavigationSplitView {
@@ -19,7 +23,32 @@ struct RootView: View {
             }
         }
         .frame(minWidth: 960, minHeight: 640)
+        .tint(parseColor(accentHex).map { Color(nsColor: $0) } ?? .accentColor)
+        .onChange(of: appAppearance) { _ in ThemeStore.applyAppAppearance() }
         .onReceive(NotificationCenter.default.publisher(for: .spokePacksChanged)) { _ in model.reload() }
+        .onDrop(of: [UTType.fileURL], isTargeted: $dropping) { providers in
+            for p in providers {
+                _ = p.loadObject(ofClass: URL.self) { url, _ in
+                    if let url = url, !["png", "jpg", "jpeg", "gif", "tiff", "heic", "webp", "icns"].contains(url.pathExtension.lowercased()) {
+                        DispatchQueue.main.async { Sharing.importFiles([url]) }
+                    }
+                }
+            }
+            return true
+        }
+        .overlay {
+            if dropping {
+                ZStack {
+                    Color.black.opacity(0.55)
+                    VStack(spacing: 10) {
+                        Image(systemName: "square.and.arrow.down.on.square.fill").font(.system(size: 54))
+                        Text("Drop to add this wheel").font(.title2.bold())
+                    }.foregroundColor(.white)
+                }
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 4, dash: [10])).padding(10))
+                .allowsHitTesting(false)
+            }
+        }
         .onAppear {
             EditorBridge.go = { p in model.page = p }
             EditorBridge.newPack = { model.newPack() }
@@ -36,6 +65,16 @@ struct Sidebar: View {
 
     var body: some View {
         List(selection: Binding(get: { model.page }, set: { model.page = $0; model.path = []; model.selected = nil })) {
+            Section {
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Settings").fontWeight(.semibold)
+                        Text("Trigger key, permissions, updates").font(.caption2).foregroundColor(.secondary)
+                    }
+                } icon: { Image(systemName: "gearshape.fill").foregroundColor(.accentColor) }
+                .padding(.vertical, 3).tag(Page.settings)
+                Label("Packs", systemImage: "square.grid.2x2.fill").tag(Page.packs)
+            }
             ForEach(model.packs) { p in
                 Section {
                     ForEach(p.pack.wheels, id: \.id) { w in
@@ -45,6 +84,10 @@ struct Sidebar: View {
                             if let a = w.apps, let first = a.first { Image(nsImage: appIcon(first)).resizable().frame(width: 16, height: 16).help("Opens in " + a.map(appName).joined(separator: ", ")) }
                             if AppDelegate.shared?.activeWheel?.key == p.id + "/" + w.id { Image(systemName: "checkmark.circle.fill").foregroundColor(.accentColor).help("The wheel that opens when you use the trigger") }
                         }.tag(Page.wheel(p.id + "/" + w.id))
+                        .contextMenu {
+                            Button("Duplicate") { model.duplicateWheel(p.id + "/" + w.id) }
+                            Button("Share…") { Sharing.exportInteractive(p) }
+                        }
                     }
                 } header: {
                     HStack(spacing: 6) {
@@ -53,23 +96,30 @@ struct Sidebar: View {
                     }
                 }
             }
-            Section("Spoke") {
-                Label("Packs", systemImage: "square.grid.2x2.fill").tag(Page.packs)
-                Label("Settings", systemImage: "gearshape.fill").tag(Page.settings)
-            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
-            Button { model.newPack() } label: { Label("New wheel", systemImage: "plus.circle.fill").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large).padding(12)
+            VStack(spacing: 8) {
+                Button { model.newPack() } label: { Label("New wheel", systemImage: "plus.circle.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                Link(destination: URL(string: coffeeURL)!) { Label("Buy me a coffee", systemImage: "cup.and.saucer.fill").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered).controlSize(.regular)
+            }.padding(12)
         }
     }
+}
+
+func triggerShortTitle() -> String {
+    let t = triggerPresets[min(max(AppDelegate.shared?.triggerIndex ?? 0, 0), triggerPresets.count - 1)].title
+    return String(t.split(separator: "(")[0]).trimmingCharacters(in: .whitespaces)
 }
 
 // MARK: - Editor
 
 struct EditorView: View {
     @ObservedObject var model: EditorModel
+    @State private var library: LibraryTarget?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         if let c = model.current {
@@ -84,21 +134,27 @@ struct EditorView: View {
                             HStack { Button { model.up() } label: { Label("Back to \(parent ?? c.wheel.name)", systemImage: "chevron.left") }.buttonStyle(.borderless); Spacer() }
                         }
                         Spacer(minLength: 0)
-                        WheelPreview(items: items, pack: c.pack, title: c.wheel.name, backTitle: parent, selected: $model.selected, onCenter: { model.up() })
+                        WheelPreview(items: items, pack: c.pack, title: c.wheel.name, backTitle: parent, selected: $model.selected,
+                                     onCenter: { model.up() }, onSwap: { model.swapItems($0, $1) }, onDropImage: { model.setImage($0, url: $1) })
+                        Text("Click a slice to edit it. Drag one onto another to swap them. Drop an image on a slice to use it as its icon.")
+                            .font(.caption).foregroundColor(.secondary).multilineTextAlignment(.center)
                         Spacer(minLength: 0)
                         buttonList(items)
                     }
                     .padding(20)
                     .frame(minWidth: 460)
-                    .background(LinearGradient(colors: [Color(red: 0.12, green: 0.1, blue: 0.2), Color(red: 0.07, green: 0.06, blue: 0.12)], startPoint: .top, endPoint: .bottom))
+                    .background(LinearGradient(colors: scheme == .dark
+                        ? [Color(red: 0.12, green: 0.1, blue: 0.2), Color(red: 0.07, green: 0.06, blue: 0.12)]
+                        : [Color(red: 0.95, green: 0.94, blue: 0.99), Color(red: 0.88, green: 0.87, blue: 0.96)], startPoint: .top, endPoint: .bottom))
 
                     Group {
-                        if let s = model.selected, s < items.count { InspectorView(model: model, index: s).id(items[s].uid) }
+                        if let s = model.selected, s < items.count { InspectorView(model: model, index: s, onChange: { library = .replace(s) }).id(items[s].uid) }
                         else { wheelSettings(c) }
                     }
                     .frame(minWidth: 340, idealWidth: 380)
                 }
             }
+            .sheet(item: $library) { t in LibraryView(model: model, target: t, onClose: { library = nil }) }
         }
     }
 
@@ -109,10 +165,20 @@ struct EditorView: View {
                 Text(c.pack.pack.name + (c.pack.bundled ? " · built-in" : "")).font(.caption).foregroundColor(.secondary)
             }
             Spacer()
+            Button { model.page = .settings } label: {
+                Label("Trigger: " + triggerShortTitle(), systemImage: "keyboard")
+            }.help("Change the key that opens the wheel")
             let isActive = AppDelegate.shared?.activeWheel?.key == c.pack.id + "/" + c.wheel.id
             Button { AppDelegate.shared?.setActive(c.pack.id + "/" + c.wheel.id); model.objectWillChange.send() } label: {
                 Label(isActive ? "In use" : "Use this wheel", systemImage: isActive ? "checkmark.circle.fill" : "circle")
             }.disabled(isActive)
+            Button { model.duplicateWheel() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+                .help("Make a copy of this wheel to change")
+            Button { library = .add } label: { Label("Library", systemImage: "square.grid.2x2.fill") }
+                .help("Browse every shortcut, app and website by category")
+            Button { Sharing.exportInteractive(c.pack) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                .help("Save this wheel as a .spoke file anyone can drag into Spoke. You can also drag this button into a chat or mail.")
+                .onDrag { (try? Sharing.makeFile(for: c.pack)).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
             Button { AppDelegate.shared?.preview(c.pack.id + "/" + c.wheel.id) } label: { Label("Try it", systemImage: "play.fill") }
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -127,7 +193,7 @@ struct EditorView: View {
                 Text("Built-in wheel. Change anything and Spoke saves it as your own copy.").font(.callout)
                 Spacer()
             }
-            .padding(10).background(Color.white.opacity(0.07)).cornerRadius(10)
+            .padding(10).background(Color.primary.opacity(0.07)).cornerRadius(10)
         } else if model.isModifiedBuiltIn(c.pack.id) {
             HStack {
                 Image(systemName: "pencil.circle.fill")
@@ -154,7 +220,8 @@ struct EditorView: View {
             HStack {
                 Text("Buttons").font(.headline); Text("\(items.count) of 12").font(.caption).foregroundColor(.secondary)
                 Spacer()
-                Button { model.addItem() } label: { Label("Add button", systemImage: "plus") }.disabled(model.readOnly || items.count >= 12)
+                Stepper("Slots", value: Binding(get: { items.count }, set: { model.setSlotCount($0) }), in: 2...12).fixedSize()
+                Button { library = .add } label: { Label("Add button", systemImage: "plus") }.disabled(items.count >= 12)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -166,8 +233,15 @@ struct EditorView: View {
                                 if it.items != nil { Image(systemName: "chevron.right").font(.caption2) }
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(model.selected == i ? Color.accentColor.opacity(0.35) : Color.white.opacity(0.08)).cornerRadius(8)
+                            .background(model.selected == i ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.08)).cornerRadius(8)
                         }.buttonStyle(.plain)
+                        .onDrag { NSItemProvider(object: "\(i)" as NSString) }
+                        .onDrop(of: [UTType.text], isTargeted: nil) { providers in
+                            providers.first?.loadObject(ofClass: NSString.self) { obj, _ in
+                                if let t = obj as? String, let from = Int(t) { DispatchQueue.main.async { model.swapItems(from, i) } }
+                            }
+                            return true
+                        }
                     }
                 }
             }
@@ -292,6 +366,7 @@ struct PacksView: View {
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
+                        Button { Sharing.exportInteractive(p) } label: { Image(systemName: "square.and.arrow.up") }.help("Share as a .spoke file")
                         Button("Duplicate") { model.duplicate(p.id) }
                         Button { NSWorkspace.shared.activateFileViewerSelecting([p.dir]) } label: { Image(systemName: "folder") }.help("Show in Finder")
                         if !p.bundled { Button(role: .destructive) { model.delete(p.id) } label: { Image(systemName: "trash") }.help("Move to Trash") }
@@ -312,12 +387,24 @@ struct PacksView: View {
 
 struct SettingsView: View {
     @ObservedObject var model: EditorModel
-    @State private var trusted = AXIsProcessTrusted()
+    @State private var missing = AppDelegate.missingPermissions()
     @State private var trigger = AppDelegate.shared?.triggerIndex ?? 0
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var auto = Updater.shared.autoCheck
     @State private var openAtLaunch = UserDefaults.standard.object(forKey: "openWindowAtLaunch") as? Bool ?? true
     @State private var updateMessage = ""
+    @AppStorage("appIcon") private var appIcon = "violet"
+    @AppStorage("appAppearance") private var appAppearance = "system"
+    @AppStorage("wheelTheme") private var wheelTheme = "dark"
+    @AppStorage("accentHex") private var accentHex = ""
+    @State private var openMode = AppDelegate.shared?.openMode ?? "hold"
+
+    private func chooseIconImage() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.png, .jpeg, .image]; p.allowsMultipleSelection = false
+        p.message = "Choose a square picture for the Dock icon"
+        if p.runModal() == .OK, let u = p.url { IconStore.chooseCustom(u); appIcon = "custom" }
+    }
 
     var body: some View {
         Form {
@@ -325,24 +412,89 @@ struct SettingsView: View {
                 Picker("Trigger", selection: Binding(get: { trigger }, set: { trigger = $0; AppDelegate.shared?.triggerIndex = $0; AppDelegate.shared?.registerAll() })) {
                     ForEach(Array(triggerPresets.enumerated()), id: \.offset) { i, p in Text(p.title).tag(i) }
                 }
-                Text("Hold the key, point, let go. A quick tap leaves the wheel open so you can click. A middle or side mouse button works too.").font(.caption).foregroundColor(.secondary)
+                Picker("The wheel appears", selection: Binding(get: { openMode }, set: { openMode = $0; AppDelegate.shared?.openMode = $0 })) {
+                    Text("While you hold the key").tag("hold")
+                    Text("After you let go of the key").tag("release")
+                }.pickerStyle(.radioGroup)
+                Text(openMode == "hold"
+                     ? "Hold the key, point, let go to pick. A quick tap leaves the wheel open so you can click instead."
+                     : "Press and hold the key a moment, then let go. The wheel appears under the cursor and you click a button. Click outside or press Esc to close.")
+                    .font(.caption).foregroundColor(.secondary)
+                Text("A middle or side mouse button works too.").font(.caption).foregroundColor(.secondary)
                 Picker("Wheel in use", selection: Binding(get: { AppDelegate.shared?.activeWheel?.key ?? "" }, set: { AppDelegate.shared?.setActive($0); model.objectWillChange.send() })) {
                     ForEach(PackStore.shared.wheels, id: \.key) { w in Text("\(w.def.name) — \(w.pack.pack.name)").tag(w.key) }
                 }
             }
 
+            Section("Appearance") {
+                Picker("App", selection: $appAppearance) {
+                    Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                }.pickerStyle(.segmented)
+                Picker("Wheel", selection: $wheelTheme) {
+                    Text("Dark").tag("dark"); Text("Light").tag("light"); Text("Match the app").tag("auto")
+                }.pickerStyle(.segmented)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Accent colour")
+                    HStack(spacing: 8) {
+                        Button { accentHex = "" } label: {
+                            Text("Each button's own").font(.caption).padding(.horizontal, 8).padding(.vertical, 5)
+                                .background(accentHex.isEmpty ? Color.accentColor.opacity(0.3) : Color.primary.opacity(0.08)).cornerRadius(6)
+                        }.buttonStyle(.plain)
+                        ForEach(accentChoices, id: \.hex) { a in
+                            Button { accentHex = a.hex } label: {
+                                Circle().fill(Color(nsColor: parseColor(a.hex)!)).frame(width: 22, height: 22)
+                                    .overlay(Circle().stroke(Color.primary, lineWidth: accentHex.lowercased() == a.hex.lowercased() ? 2 : 0).padding(-3))
+                            }.buttonStyle(.plain).help(a.name)
+                        }
+                        ColorPicker("", selection: Binding(get: { Color(nsColor: parseColor(accentHex) ?? .systemPurple) }, set: { accentHex = hexString($0) })).labelsHidden()
+                    }
+                    Text("The accent colours the hovered slice, the centre ring and the app's buttons.").font(.caption).foregroundColor(.secondary)
+                }
+            }
+
+            Section("Dock icon") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(IconStore.variants, id: \.id) { v in
+                            Button { appIcon = v.id; IconStore.choose(v.id) } label: {
+                                VStack(spacing: 4) {
+                                    Image(nsImage: v.id == "violet" ? (NSImage(named: "AppIcon") ?? IconStore.draw(v, size: 128)) : IconStore.draw(v, size: 128)).resizable().frame(width: 58, height: 58)
+                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: appIcon == v.id ? 3 : 0))
+                                    Text(v.name).font(.caption2)
+                                }
+                            }.buttonStyle(.plain)
+                        }
+                        Button { chooseIconImage() } label: {
+                            VStack(spacing: 4) {
+                                ZStack {
+                                    if appIcon == "custom", let i = IconStore.customImage() { Image(nsImage: i).resizable() }
+                                    else { RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.08)); Image(systemName: "photo.badge.plus").font(.title2) }
+                                }.frame(width: 58, height: 58)
+                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: appIcon == "custom" ? 3 : 0))
+                                Text("Your image").font(.caption2)
+                            }
+                        }.buttonStyle(.plain)
+                    }.padding(.vertical, 4)
+                }
+                Text("Changes the icon shown in the Dock while Spoke is running. In Finder the icon stays the original.").font(.caption).foregroundColor(.secondary)
+            }
+
             Section("Permissions") {
+                ForEach(["Accessibility", "Input Monitoring"], id: \.self) { name in
+                    let ok = !missing.contains(name)
+                    HStack {
+                        Image(systemName: ok ? "checkmark.circle.fill" : "xmark.circle.fill").foregroundColor(ok ? .green : .orange)
+                        Text(name)
+                        Spacer()
+                        if !ok { Button("Open") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?" + (name == "Accessibility" ? "Privacy_Accessibility" : "Privacy_ListenEvent"))!) } }
+                    }
+                }
                 HStack {
-                    Image(systemName: trusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundColor(trusted ? .green : .orange)
-                    Text(trusted ? "Spoke can see the trigger key." : "Spoke can't see the trigger key yet. Until you allow it, ⌥ Space opens the wheel.")
+                    Text(missing.isEmpty ? "Spoke can see the trigger key." : "Until \(missing.joined(separator: " and ")) is on, ⌥ Space opens the wheel.").font(.caption).foregroundColor(.secondary)
                     Spacer()
-                    Button("Check again") { trusted = AXIsProcessTrusted(); if trusted { AppDelegate.shared?.registerAll() } }
+                    Button("Check again") { missing = AppDelegate.missingPermissions(); if missing.isEmpty { AppDelegate.shared?.registerAll() } }
                 }
-                HStack {
-                    Button("Open Accessibility") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
-                    Button("Open Input Monitoring") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!) }
-                }
-                Text("Switch Spoke on in both lists. If it is already there, remove it with − and add it again; macOS forgets it after an update.").font(.caption).foregroundColor(.secondary)
+                if !missing.isEmpty { Text("If Spoke is already in the list, remove it with − and add it again; macOS forgets it after an update.").font(.caption).foregroundColor(.secondary) }
             }
 
             Section("App") {
@@ -375,7 +527,8 @@ struct SettingsView: View {
             }
 
             Section("About") {
-                Text("Spoke is open source and community driven.")
+                Text("Spoke is free, open source and community driven. If it saves you time, a coffee keeps it going.")
+                Link(destination: URL(string: coffeeURL)!) { Label("Buy me a coffee", systemImage: "cup.and.saucer.fill") }.buttonStyle(.borderedProminent)
                 HStack {
                     Link("GitHub", destination: URL(string: "https://github.com/\(Updater.repo)")!)
                     Link("Report a bug", destination: URL(string: "https://github.com/\(Updater.repo)/issues")!)
@@ -384,6 +537,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { trusted = AXIsProcessTrusted() }
+        .onAppear { missing = AppDelegate.missingPermissions() }
     }
 }

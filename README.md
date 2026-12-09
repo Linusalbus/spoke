@@ -84,3 +84,7 @@ The Proton pack is an unofficial community pack. Proton and its logos belong to 
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Support
+
+Spoke is free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/linux3d).

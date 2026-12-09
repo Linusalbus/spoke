@@ -36,19 +36,23 @@ final class WheelView: NSView {
         return idx
     }
 
+    /// Slices are separated by a gap of constant width, so the seams stay parallel instead of widening towards the rim.
     func slicePath(_ i: Int, outer: CGFloat, inner: CGFloat, gap: CGFloat) -> NSBezierPath {
         let step = 360.0 / CGFloat(items.count)
         let theta = 90 - CGFloat(i) * step
+        let h: CGFloat = 2.6
+        func off(_ r: CGFloat) -> CGFloat { asin(min(h / r, 1)) * 180 / .pi }
         let path = NSBezierPath()
-        path.appendArc(withCenter: centerPoint, radius: outer, startAngle: theta - step / 2 + gap, endAngle: theta + step / 2 - gap, clockwise: false)
-        path.appendArc(withCenter: centerPoint, radius: inner, startAngle: theta + step / 2 - gap, endAngle: theta - step / 2 + gap, clockwise: true)
+        path.appendArc(withCenter: centerPoint, radius: outer, startAngle: theta - step / 2 + off(outer), endAngle: theta + step / 2 - off(outer), clockwise: false)
+        path.appendArc(withCenter: centerPoint, radius: inner, startAngle: theta + step / 2 - off(inner), endAngle: theta - step / 2 + off(inner), clockwise: true)
         path.close()
         return path
     }
 
     override func draw(_ dirtyRect: NSRect) {
         let ease = 1 - pow(1 - appear, 3)
-        NSColor.black.withAlphaComponent(0.28 * ease).setFill()
+        let pal = WheelPalette.make(light: ThemeStore.wheelIsLight())
+        NSColor.black.withAlphaComponent(pal.backdrop * ease).setFill()
         bounds.fill()
         guard !items.isEmpty else { return }
 
@@ -67,12 +71,12 @@ final class WheelView: NSView {
             shadow.shadowBlurRadius = 14
             shadow.shadowOffset = .zero
             shadow.set()
-            NSColor(srgbRed: 0.10, green: 0.09, blue: 0.16, alpha: 0.90 * ease).setFill()
+            pal.slice.withAlphaComponent(0.92 * ease).setFill()
             path.fill()
             NSGraphicsContext.restoreGraphicsState()
 
-            if h > 0.01 { r.color.withAlphaComponent(0.92 * h * ease).setFill(); path.fill() }
-            NSColor.white.withAlphaComponent((0.07 + 0.25 * h) * ease).setStroke()
+            if h > 0.01 { (ThemeStore.accent ?? r.color).withAlphaComponent(0.92 * h * ease).setFill(); path.fill() }
+            (h > 0.3 ? NSColor.white.withAlphaComponent(0.35 * ease) : pal.stroke.withAlphaComponent(pal.stroke.alphaComponent * ease)).setStroke()
             path.lineWidth = 1
             path.stroke()
 
@@ -82,6 +86,7 @@ final class WheelView: NSView {
             let isz = (big + 8 * h) * scale
             let rect = NSRect(x: cx - isz / 2, y: cy - isz / 2 + 7, width: isz, height: isz)
 
+            let pic = (pal.isLight && h < 0.5) ? (r.alt ?? r.image) : r.image
             switch r.tile {
             case "light", "full":
                 let sq = NSBezierPath(roundedRect: rect, xRadius: isz * 0.30, yRadius: isz * 0.30)
@@ -96,12 +101,12 @@ final class WheelView: NSView {
                 NSGraphicsContext.restoreGraphicsState()
                 NSColor.white.withAlphaComponent(0.18 * ease).setStroke(); sq.lineWidth = 1; sq.stroke()
             default:
-                r.image.draw(in: rect.insetBy(dx: isz * 0.08, dy: isz * 0.08), from: .zero, operation: .sourceOver, fraction: ease)
+                pic.draw(in: rect.insetBy(dx: isz * 0.08, dy: isz * 0.08), from: .zero, operation: .sourceOver, fraction: ease)
             }
 
             let s = NSAttributedString(string: r.item.name, attributes: [
                 .font: NSFont.systemFont(ofSize: 11.5, weight: .semibold),
-                .foregroundColor: NSColor.white.withAlphaComponent((0.65 + 0.35 * h) * ease)])
+                .foregroundColor: (h > 0.5 ? NSColor.white : pal.label).withAlphaComponent((0.65 + 0.35 * h) * ease)])
             let sz = s.size()
             s.draw(at: NSPoint(x: cx - sz.width / 2, y: cy - isz / 2 - 11))
         }
@@ -109,17 +114,17 @@ final class WheelView: NSView {
         // hub
         let hubR = (innerR - 14) * scale
         let hub = NSBezierPath(ovalIn: NSRect(x: centerPoint.x - hubR, y: centerPoint.y - hubR, width: hubR * 2, height: hubR * 2))
-        NSColor(srgbRed: 0.08, green: 0.07, blue: 0.13, alpha: 0.92 * ease).setFill(); hub.fill()
-        NSColor.white.withAlphaComponent(0.12 * ease).setStroke(); hub.stroke()
+        pal.hub.withAlphaComponent(0.94 * ease).setFill(); hub.fill()
+        (ThemeStore.accent ?? pal.hubStroke).withAlphaComponent(ThemeStore.accent == nil ? pal.hubStroke.alphaComponent * ease : 0.9 * ease).setStroke(); hub.lineWidth = ThemeStore.accent == nil ? 1 : 2.5; hub.stroke()
 
         let head: String, sub: String
         if let h = hover { head = items[h].item.name; sub = items[h].item.subtitle ?? items[h].item.kindLabel }
         else if let b = backTitle { head = "Back"; sub = "‹ " + b }
         else { head = title; sub = "CHOOSE" }
-        let t = NSAttributedString(string: head, attributes: [.font: NSFont.systemFont(ofSize: 17, weight: .bold), .foregroundColor: NSColor.white.withAlphaComponent(ease)])
+        let t = NSAttributedString(string: head, attributes: [.font: NSFont.systemFont(ofSize: 17, weight: .bold), .foregroundColor: pal.title.withAlphaComponent(ease)])
         let ts = t.size()
         t.draw(at: NSPoint(x: centerPoint.x - min(ts.width, hubR * 1.8) / 2, y: centerPoint.y - ts.height / 2 + 6))
-        let u = NSAttributedString(string: sub.uppercased(), attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .kern: 1.2, .foregroundColor: NSColor.white.withAlphaComponent(0.5 * ease)])
+        let u = NSAttributedString(string: sub.uppercased(), attributes: [.font: NSFont.systemFont(ofSize: 9, weight: .semibold), .kern: 1.2, .foregroundColor: pal.subtitle.withAlphaComponent(ease)])
         let us = u.size()
         u.draw(at: NSPoint(x: centerPoint.x - us.width / 2, y: centerPoint.y - us.height / 2 - 12))
     }

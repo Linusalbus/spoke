@@ -29,6 +29,7 @@ let symbolChoices = ["star.fill", "envelope.fill", "calendar", "key.fill", "exte
 struct InspectorView: View {
     @ObservedObject var model: EditorModel
     let index: Int
+    var onChange: () -> Void = {}
     @State private var recording = false
     @State private var monitor: Any?
     @State private var showSymbols = false
@@ -48,6 +49,11 @@ struct InspectorView: View {
 
     var body: some View {
         Form {
+            Section {
+                Button { onChange() } label: {
+                    Label("Pick another shortcut from the library…", systemImage: "square.grid.2x2.fill").frame(maxWidth: .infinity)
+                }.controlSize(.large).buttonStyle(.borderedProminent)
+            }
             Section("Button") {
                 text("Name", { item.name }, { v in set { $0.name = v } })
                 text("Subtitle", { item.subtitle ?? "" }, { v in set { $0.subtitle = v.isEmpty ? nil : v } }, prompt: "Optional, shown in the middle")
@@ -102,7 +108,7 @@ struct InspectorView: View {
                     }
                     text("If not installed, open", { item.open ?? "" }, { v in set { $0.open = v.isEmpty ? nil : v } }, prompt: "https://… (optional)")
                 case .url:
-                    text("Link or file", { item.open ?? "" }, { v in set { $0.open = v } }, prompt: "https://… or ~/Documents")
+                    text("Link or file", { item.open ?? "" }, { v in set { $0.open = v } }, prompt: "https://example.com")
                 case .keys:
                     HStack {
                         text("Shortcut", { item.keys ?? "" }, { v in set { $0.keys = v } }, prompt: "cmd+shift+5")
@@ -149,7 +155,7 @@ struct InspectorView: View {
             i.open = nil; i.app = nil; i.keys = nil; i.shell = nil; i.applescript = nil; i.items = nil
             switch k {
             case .app: i.app = ["Safari"]
-            case .url: i.open = "https://example.com"
+            case .url: i.open = ""
             case .keys: i.keys = "cmd+shift+5"
             case .submenu: i.items = [Item.starter("One"), Item.starter("Two")]
             case .shell: i.shell = "say hello"
@@ -175,15 +181,8 @@ struct InspectorView: View {
     private func chooseImage() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [.png, .jpeg, .image]; p.allowsMultipleSelection = false
-        guard p.runModal() == .OK, let src = p.url, let packID = model.current?.pack.id else { return }
-        model.ensureEditable(packID)
-        guard let c = model.current else { return }
-        let dir = c.pack.dir.appendingPathComponent("icons", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dest = dir.appendingPathComponent(src.lastPathComponent)
-        try? FileManager.default.removeItem(at: dest)
-        try? FileManager.default.copyItem(at: src, to: dest)
-        set { $0.icon = ["img:icons/" + src.lastPathComponent]; if $0.tile == nil { $0.tile = "light" } }
+        guard p.runModal() == .OK, let src = p.url, let rel = model.importImage(src) else { return }
+        set { $0.icon = ["img:" + rel]; if $0.tile == nil { $0.tile = "light" } }
     }
 
     private func startRecording() {

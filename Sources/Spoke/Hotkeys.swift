@@ -49,6 +49,7 @@ final class HoldKey {
         pendingTimer = Timer.scheduledTimer(withTimeInterval: holdDelay, repeats: false) { [weak self] _ in
             guard let self = self, self.down else { return }
             self.shown = true
+            dlog("hold shown")
             self.onShow?()
         }
     }
