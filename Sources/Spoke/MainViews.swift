@@ -7,21 +7,36 @@ import UniformTypeIdentifiers
 struct RootView: View {
     @StateObject private var model = EditorModel()
     @State private var dropping = false
+    @State private var lastWheelPage: Page?
     @AppStorage("accentHex") private var accentHex = ""
     @AppStorage("appAppearance") private var appAppearance = "system"
 
     var body: some View {
-        NavigationSplitView {
-            Sidebar(model: model)
-                .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
-        } detail: {
-            switch model.page {
-            case .packs: PacksView(model: model)
-            case .settings: SettingsView(model: model)
-            case .wheel: EditorView(model: model)
-            case nil: Text("Pick a wheel").foregroundColor(.secondary)
+        Group {
+            if model.page == .settings {
+                VStack(spacing: 0) {
+                    HStack {
+                        Button { model.page = lastWheelPage ?? AppDelegate.shared?.activeWheel.map { Page.wheel($0.key) } } label: { Label("Back to wheels", systemImage: "chevron.left") }
+                            .buttonStyle(.borderless)
+                        Spacer()
+                    }.padding(.horizontal, 16).padding(.vertical, 10)
+                    Divider()
+                    SettingsView(model: model)
+                }
+            } else {
+                NavigationSplitView {
+                    Sidebar(model: model)
+                        .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
+                } detail: {
+                    switch model.page {
+                    case .packs: PacksView(model: model)
+                    case .wheel: EditorView(model: model)
+                    default: Text("Pick a wheel").foregroundColor(.secondary)
+                    }
+                }
             }
         }
+        .onChange(of: model.page) { p in if case .wheel = p { lastWheelPage = p } }
         .frame(minWidth: 960, minHeight: 640)
         .tint(parseColor(accentHex).map { Color(nsColor: $0) } ?? .accentColor)
         .onChange(of: appAppearance) { _ in ThemeStore.applyAppAppearance() }
@@ -364,7 +379,7 @@ struct PacksView: View {
 
             List {
                 ForEach(model.packs) { p in
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .center, spacing: 14) {
                         Image(systemName: p.bundled ? "shippingbox.fill" : "person.crop.square.fill").font(.title2).foregroundColor(.accentColor).frame(width: 30)
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
@@ -377,10 +392,13 @@ struct PacksView: View {
                                 .font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
-                        Button { Sharing.exportInteractive(p) } label: { Image(systemName: "square.and.arrow.up") }.help("Share as a .spoke file")
-                        Button("Duplicate") { model.duplicate(p.id) }
-                        Button { NSWorkspace.shared.activateFileViewerSelecting([p.dir]) } label: { Image(systemName: "folder") }.help("Show in Finder")
-                        if !p.bundled { Button(role: .destructive) { model.delete(p.id) } label: { Image(systemName: "trash") }.help("Move to Trash") }
+                        HStack(spacing: 8) {
+                            Button { Sharing.exportInteractive(p) } label: { Image(systemName: "square.and.arrow.up").frame(width: 22) }.help("Share as a .spoke file")
+                            Button { model.duplicate(p.id) } label: { Text("Duplicate").frame(width: 70) }
+                            Button { NSWorkspace.shared.activateFileViewerSelecting([p.dir]) } label: { Image(systemName: "folder").frame(width: 22) }.help("Show in Finder")
+                            Button(role: .destructive) { model.delete(p.id) } label: { Image(systemName: "trash").frame(width: 22) }
+                                .help("Move to Trash").opacity(p.bundled ? 0 : 1).disabled(p.bundled)
+                        }.controlSize(.regular).fixedSize()
                     }.padding(.vertical, 6)
                 }
             }

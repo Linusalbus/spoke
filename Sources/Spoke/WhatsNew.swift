@@ -7,6 +7,7 @@ struct ReleaseNote { let icon: String; let title: String; let text: String }
 
 enum ReleaseNotes {
     static let current: [ReleaseNote] = [
+        ReleaseNote(icon: "gearshape", title: "Cleaner Settings and Packs", text: "Settings now opens full width with a Back button, and the Packs list lines up properly."),
         ReleaseNote(icon: "slider.horizontal.3", title: "Wheel size and opacity", text: "Make the wheel bigger, smaller or see-through. Settings → Appearance."),
         ReleaseNote(icon: "sidebar.left", title: "A simpler wheel list", text: "One list instead of groups. The default wheel is marked DEFAULT, app wheels show their app, and hovering a wheel shows a preview."),
         ReleaseNote(icon: "square.grid.2x2", title: "Library, swap and slots", text: "Pick any shortcut, app or website from the library, drag slices to swap them and choose 2–12 slots."),
