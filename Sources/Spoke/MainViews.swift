@@ -510,8 +510,8 @@ struct SettingsView: View {
                 Picker("Wheel", selection: $wheelTheme) {
                     Text("Dark").tag("dark"); Text("Light").tag("light"); Text("Match the app").tag("auto")
                 }.pickerStyle(.segmented)
-                HStack { Text("Wheel size"); Slider(value: $wheelSize, in: 0.6...1.5); Text("\(Int(wheelSize * 100))%").monospacedDigit().foregroundColor(.secondary).frame(width: 48, alignment: .trailing) }
-                HStack { Text("Wheel opacity"); Slider(value: $wheelOpacity, in: 0.3...1); Text("\(Int(wheelOpacity * 100))%").monospacedDigit().foregroundColor(.secondary).frame(width: 48, alignment: .trailing) }
+                LabeledContent("Wheel size") { HStack { Slider(value: $wheelSize, in: 0.6...1.5).frame(width: 260); Text("\(Int(wheelSize * 100))%").monospacedDigit().foregroundColor(.secondary).frame(width: 48, alignment: .trailing) } }
+                LabeledContent("Wheel opacity") { HStack { Slider(value: $wheelOpacity, in: 0.3...1).frame(width: 260); Text("\(Int(wheelOpacity * 100))%").monospacedDigit().foregroundColor(.secondary).frame(width: 48, alignment: .trailing) } }
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Accent colour")
                     HStack(spacing: 8) {
@@ -602,7 +602,7 @@ struct SettingsView: View {
                 }
                 if !updateMessage.isEmpty { Text(updateMessage).font(.caption).foregroundColor(.secondary) }
                 Toggle("Check automatically", isOn: Binding(get: { auto }, set: { auto = $0; Updater.shared.autoCheck = $0 }))
-                Text("The only thing Spoke sends over the network is this check: an anonymous request to GitHub for the latest release.").font(.caption).foregroundColor(.secondary)
+                Text("Spoke sends nothing about you. It only asks GitHub for the latest release, and fetches the Proton logos once.").font(.caption).foregroundColor(.secondary)
             }
 
             Section("About") {
