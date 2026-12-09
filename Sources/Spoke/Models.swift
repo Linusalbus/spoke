@@ -19,6 +19,8 @@ struct WheelDef: Codable, Equatable {
     var hotkey: String?
     /// Bundle identifiers of apps this wheel belongs to. While one of them is in front, the trigger opens this wheel instead of the default.
     var apps: [String]?
+    /// Optional accent colour for this wheel ("#RRGGBB"): colours the hovered slice and the centre ring. Without it the app-wide accent is used.
+    var accent: String?
     var items: [Item]
 }
 

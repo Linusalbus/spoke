@@ -339,6 +339,20 @@ final class EditorModel: ObservableObject {
         }
     }
 
+    func renameWheel(_ key: String, to name: String) {
+        let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard parts.count == 2, !n.isEmpty else { return }
+        mutatePack(parts[0]) { p in if let i = p.wheels.firstIndex(where: { $0.id == parts[1] }) { p.wheels[i].name = n } }
+    }
+
+    func deleteWheel(_ key: String) {
+        guard let c = wheel(for: key) else { return }
+        if c.pack.pack.wheels.count <= 1 { delete(c.pack.id); return }
+        mutatePack(c.pack.id) { p in p.wheels.removeAll { $0.id == c.wheel.id } }
+        reload()
+    }
+
     func deleteCurrentWheel() {
         guard let c = current else { return }
         if c.pack.pack.wheels.count <= 1 { delete(c.pack.id); return }

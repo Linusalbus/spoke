@@ -8,6 +8,8 @@ final class WheelView: NSView {
     var hover: Int? = nil
     var appear: CGFloat = 0
     var hoverAnim: [CGFloat] = []
+    /// This wheel's own accent, falling back to the app-wide one.
+    var accent: NSColor? = ThemeStore.accent
     var onClick: (() -> Void)?
     var onCancel: (() -> Void)?
     var onNumber: ((Int) -> Void)?
@@ -80,7 +82,7 @@ final class WheelView: NSView {
             path.fill()
             NSGraphicsContext.restoreGraphicsState()
 
-            if h > 0.01 { (ThemeStore.accent ?? r.color).withAlphaComponent(0.92 * h * ease).setFill(); path.fill() }
+            if h > 0.01 { (accent ?? r.color).withAlphaComponent(0.92 * h * ease).setFill(); path.fill() }
             (h > 0.3 ? NSColor.white.withAlphaComponent(0.35 * ease) : pal.stroke.withAlphaComponent(pal.stroke.alphaComponent * ease)).setStroke()
             path.lineWidth = 1
             path.stroke()
@@ -120,7 +122,7 @@ final class WheelView: NSView {
         let hubR = (innerR - 14) * scale
         let hub = NSBezierPath(ovalIn: NSRect(x: centerPoint.x - hubR, y: centerPoint.y - hubR, width: hubR * 2, height: hubR * 2))
         pal.hub.withAlphaComponent(0.94 * ease).setFill(); hub.fill()
-        (ThemeStore.accent ?? pal.hubStroke).withAlphaComponent(ThemeStore.accent == nil ? pal.hubStroke.alphaComponent * ease : 0.9 * ease).setStroke(); hub.lineWidth = ThemeStore.accent == nil ? 1 : 2.5; hub.stroke()
+        (accent ?? pal.hubStroke).withAlphaComponent(accent == nil ? pal.hubStroke.alphaComponent * ease : 0.9 * ease).setStroke(); hub.lineWidth = accent == nil ? 1 : 2.5; hub.stroke()
 
         let head: String, sub: String
         if let h = hover { head = items[h].item.name; sub = items[h].item.subtitle ?? items[h].item.kindLabel }

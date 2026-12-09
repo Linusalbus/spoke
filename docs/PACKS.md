@@ -70,3 +70,5 @@ Open a pull request that adds `packs/<id>/pack.json` (and icons you may redistri
 ## Wheels for a certain app
 
 Add `"apps": ["com.apple.Safari"]` to a wheel and the trigger opens that wheel while Safari is in front, instead of your usual one. List several bundle ids to share a wheel between apps. You can set this in the editor under **Only in certain apps**.
+
+Add `"accent": "#E0568A"` to a wheel to give it its own accent colour: the hovered slice and the centre ring use it instead of the colour chosen in Settings. You can set it in the editor under **This wheel**.

@@ -81,6 +81,25 @@ struct Sidebar: View {
     @State private var hovered: String?
     @State private var hoverWork: DispatchWorkItem?
     private struct Row { let key: String; let pack: EditablePack; let wheel: WheelDef }
+    private func rename(_ key: String, current: String) {
+        let a = NSAlert()
+        a.messageText = "Rename wheel"
+        let f = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); f.stringValue = current
+        a.accessoryView = f
+        a.addButton(withTitle: "Rename"); a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = f
+        if a.runModal() == .alertFirstButtonReturn { model.renameWheel(key, to: f.stringValue) }
+    }
+
+    private func confirmDelete(_ key: String, name: String) {
+        let a = NSAlert()
+        a.messageText = "Delete \"\(name)\"?"
+        a.informativeText = "If it is the only wheel in its pack, the pack is moved to the Trash. Otherwise the wheel is removed from its pack."
+        a.alertStyle = .warning
+        a.addButton(withTitle: "Delete"); a.addButton(withTitle: "Cancel")
+        if a.runModal() == .alertFirstButtonReturn { model.deleteWheel(key) }
+    }
+
     private var rows: [Row] { model.packs.flatMap { p in p.pack.wheels.map { Row(key: p.id + "/" + $0.id, pack: p, wheel: $0) } } }
 
     var body: some View {
@@ -120,13 +139,16 @@ struct Sidebar: View {
                         } else if hovered == r.key { hovered = nil }
                     }
                     .popover(isPresented: Binding(get: { hovered == r.key }, set: { if !$0, hovered == r.key { hovered = nil } }), arrowEdge: .trailing) {
-                        WheelPreview(items: r.wheel.items, pack: r.pack, title: r.wheel.name, backTitle: nil, selected: .constant(nil), size: 280)
+                        WheelPreview(items: r.wheel.items, pack: r.pack, title: r.wheel.name, backTitle: nil, selected: .constant(nil), size: 280, wheelAccent: r.wheel.accent)
                             .allowsHitTesting(false).padding(16)
                     }
                     .contextMenu {
-                        Button("Use as default wheel") { AppDelegate.shared?.setActive(r.key); model.objectWillChange.send() }
+                        Button("Use as default") { AppDelegate.shared?.setActive(r.key); model.objectWillChange.send() }
+                        Button("Rename…") { rename(r.key, current: r.wheel.name) }
                         Button("Duplicate") { model.duplicateWheel(r.key) }
                         Button("Share…") { Sharing.exportInteractive(r.pack) }
+                        Divider()
+                        Button("Delete…", role: .destructive) { confirmDelete(r.key, name: r.wheel.name) }.disabled(r.pack.bundled)
                     }
                 }
             } header: { Text("Wheels") }
@@ -169,7 +191,7 @@ struct EditorView: View {
                         }
                         Spacer(minLength: 0)
                         WheelPreview(items: items, pack: c.pack, title: c.wheel.name, backTitle: parent, selected: $model.selected,
-                                     onCenter: { model.up() }, onSwap: { model.swapItems($0, $1) }, onDropImage: { model.setImage($0, url: $1) })
+                                     onCenter: { model.up() }, onSwap: { model.swapItems($0, $1) }, onDropImage: { model.setImage($0, url: $1) }, wheelAccent: c.wheel.accent)
                         Text("Click a slice to edit it. Drag one onto another to swap them. Drop an image on a slice to use it as its icon.")
                             .font(.caption).foregroundColor(.secondary).multilineTextAlignment(.center)
                         Spacer(minLength: 0)
@@ -199,21 +221,20 @@ struct EditorView: View {
                 Text(c.pack.pack.name + (c.pack.bundled ? " · built-in" : "")).font(.caption).foregroundColor(.secondary)
             }
             Spacer()
-            Button { model.page = .settings } label: {
-                Label("Trigger: " + triggerShortTitle(), systemImage: "keyboard")
-            }.help("Change the key that opens the wheel")
             let isActive = AppDelegate.shared?.activeWheel?.key == c.pack.id + "/" + c.wheel.id
             Button { AppDelegate.shared?.setActive(c.pack.id + "/" + c.wheel.id); model.objectWillChange.send() } label: {
-                Label(isActive ? "In use" : "Use this wheel", systemImage: isActive ? "checkmark.circle.fill" : "circle")
-            }.disabled(isActive)
-            Button { model.duplicateWheel() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-                .help("Make a copy of this wheel to change")
+                Label(isActive ? "Default" : "Use as default", systemImage: isActive ? "checkmark.circle.fill" : "circle")
+            }.disabled(isActive).help("The wheel that opens when you use the trigger")
             Button { library = .add } label: { Label("Library", systemImage: "square.grid.2x2.fill") }
                 .help("Browse every shortcut, app and website by category")
-            Button { Sharing.exportInteractive(c.pack) } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                .help("Save this wheel as a .spoke file anyone can drag into Spoke. You can also drag this button into a chat or mail.")
-                .onDrag { (try? Sharing.makeFile(for: c.pack)).flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
             Button { AppDelegate.shared?.preview(c.pack.id + "/" + c.wheel.id) } label: { Label("Try it", systemImage: "play.fill") }
+            Menu {
+                Button { model.duplicateWheel() } label: { Label("Duplicate wheel", systemImage: "plus.square.on.square") }
+                Button { Sharing.exportInteractive(c.pack) } label: { Label("Share as .spoke file…", systemImage: "square.and.arrow.up") }
+                Divider()
+                Button { model.page = .settings } label: { Label("Trigger: " + triggerShortTitle() + "…", systemImage: "keyboard") }
+            } label: { Image(systemName: "ellipsis.circle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("More: duplicate, share, trigger")
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .background(.bar)
@@ -289,6 +310,23 @@ struct EditorView: View {
                 TextField("Name", text: Binding(get: { c.wheel.name }, set: { v in model.mutateWheel { $0.name = v } }))
                 ShortcutRow(value: Binding(get: { c.wheel.hotkey ?? "" }, set: { v in model.mutateWheel { $0.hotkey = v.isEmpty ? nil : v } }), title: "Own shortcut", disabled: false)
                 Text("Give a wheel its own shortcut, for example opt+space, to open it directly. Without one it opens from your trigger when it is the chosen wheel.").font(.caption).foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Accent colour of this wheel")
+                    HStack(spacing: 8) {
+                        Button { model.mutateWheel { $0.accent = nil } } label: {
+                            Text("Default").font(.caption).padding(.horizontal, 8).padding(.vertical, 5)
+                                .background(c.wheel.accent == nil ? Color.accentColor.opacity(0.3) : Color.primary.opacity(0.08)).cornerRadius(6)
+                        }.buttonStyle(.plain).help("Use the accent from Settings")
+                        ForEach(accentChoices, id: \.hex) { a in
+                            Button { model.mutateWheel { $0.accent = a.hex } } label: {
+                                Circle().fill(Color(nsColor: parseColor(a.hex)!)).frame(width: 22, height: 22)
+                                    .overlay(Circle().stroke(Color.primary, lineWidth: (c.wheel.accent ?? "").lowercased() == a.hex.lowercased() ? 2 : 0).padding(-3))
+                            }.buttonStyle(.plain).help(a.name)
+                        }
+                        ColorPicker("", selection: Binding(get: { Color(nsColor: parseColor(c.wheel.accent ?? "") ?? .systemPurple) }, set: { v in model.mutateWheel { $0.accent = hexString(v) } })).labelsHidden()
+                    }
+                    Text("Colours the hovered slice and the centre ring of this wheel only.").font(.caption).foregroundColor(.secondary)
+                }
             }
             Section("Only in certain apps") {
                 let apps = c.wheel.apps ?? []

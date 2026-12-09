@@ -20,6 +20,7 @@
           "name": { "type": "string" },
           "hotkey": { "type": "string" },
           "apps": { "type": "array", "items": { "type": "string" }, "description": "Bundle ids. While one of these apps is in front, the trigger opens this wheel." },
+          "accent": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "description": "Accent colour of this wheel: the hovered slice and the centre ring." },
           "items": { "type": "array", "minItems": 2, "maxItems": 12, "items": { "$ref": "#/definitions/item" } }
         }
       }

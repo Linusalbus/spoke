@@ -34,6 +34,8 @@ struct WheelPreview: View {
     var onSwap: (Int, Int) -> Void = { _, _ in }
     var onDropImage: (Int, URL) -> Void = { _, _ in }
     var size: CGFloat = 420
+    /// The wheel's own accent ("#RRGGBB"); empty means the app-wide one.
+    var wheelAccent: String? = nil
 
     @AppStorage("wheelTheme") private var wheelTheme = "dark"
     @AppStorage("accentHex") private var accentHex = ""
@@ -45,7 +47,7 @@ struct WheelPreview: View {
 
     private var light: Bool { wheelTheme == "light" || (wheelTheme == "auto" && scheme == .light) }
     private var pal: WheelPalette { WheelPalette.make(light: light) }
-    private var accent: NSColor? { parseColor(accentHex) }
+    private var accent: NSColor? { parseColor(wheelAccent ?? "") ?? parseColor(accentHex) }
     private var resolved: [ResolvedItem] { items.enumerated().map { resolve($1, index: $0, pack: pack.loaded) } }
     private func c(_ n: NSColor) -> Color { Color(nsColor: n) }
 

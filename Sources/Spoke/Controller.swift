@@ -31,6 +31,7 @@ final class WheelController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         let v = WheelView(frame: NSRect(origin: .zero, size: screen.frame.size))
         v.title = w.def.name
+        if let a = parseColor(w.def.accent ?? "") { v.accent = a }
         v.setItems(w.def.items.enumerated().map { resolve($1, index: $0, pack: w.pack) })
         let margin = v.outerR + 30
         v.centerPoint = CGPoint(x: min(max(mouse.x - screen.frame.minX, margin), screen.frame.width - margin),
