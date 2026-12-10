@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "circle.hexagongrid.fill", accessibilityDescription: "Spoke")
         PackStore.shared.reload()
-        if UserDefaults.standard.object(forKey: "openWindowAtLaunch") as? Bool ?? true { showWindow() }
+        if UserDefaults.standard.object(forKey: "openWindowAtLaunch") as? Bool ?? true { showWindow() } else { NSApp.setActivationPolicy(.accessory) }
         installCarbonHandler()
         registerAll()
         rebuildMenu()
@@ -102,8 +102,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             w.center()
             window = w
         }
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Closing the window leaves Spoke running in the menu bar, with no Dock icon.
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }
